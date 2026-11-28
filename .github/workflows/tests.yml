@@ -19,6 +19,7 @@ jobs:
           python-version: ${{ matrix.python-version }}
           cache: pip
       - run: python -m pip install -r requirements-dev.txt
+      - run: python -m ruff check app.py src tests examples
       - run: python -m pytest -q
       - run: python -m src.train_model --help
       - name: Run and verify the synthetic-only end-to-end demo
@@ -57,4 +58,5 @@ jobs:
           python -c 'import json, os, pathlib; assert json.loads(pathlib.Path(os.environ["RUNNER_TEMP"], "health.json").read_text())["status"] == "ready"'
           curl --fail --silent -X POST http://127.0.0.1:8000/predict -H 'Content-Type: application/json' -d '{"features":{"age":21,"engagement_score":0.25,"study_routine":"steady"}}' > "$RUNNER_TEMP/prediction.json"
           python -c 'import json, os, pathlib; result=json.loads(pathlib.Path(os.environ["RUNNER_TEMP"], "prediction.json").read_text()); assert result["prediction"] in {"demo_class_0", "demo_class_1"}; print("Container health and synthetic prediction routes passed.")'
+
 
