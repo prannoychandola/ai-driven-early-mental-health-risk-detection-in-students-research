@@ -10,7 +10,7 @@ from httpx import ASGITransport, AsyncClient
 
 from app import JsonLogFormatter, LOGGER, create_app
 from src.train_model import train
-from tests.test_modeling import synthetic_frame, synthetic_label_schema
+from tests.test_modeling import synthetic_features, synthetic_frame, synthetic_label_schema
 
 
 class ApiTests(unittest.IsolatedAsyncioTestCase):
@@ -21,7 +21,7 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
         train(
             synthetic_frame(), "class_label", synthetic_label_schema(), cls.artifact,
             Path(cls.temporary.name) / "report.json", folds=3, random_state=23,
-            allow_test_schema=True,
+            feature_columns=synthetic_features(), allow_test_schema=True,
         )
 
     async def asyncSetUp(self):
@@ -81,3 +81,4 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+

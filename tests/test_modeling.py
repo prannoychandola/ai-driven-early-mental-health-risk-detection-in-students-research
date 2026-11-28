@@ -32,6 +32,10 @@ def synthetic_frame(rows: int = 60) -> pd.DataFrame:
     )
 
 
+def synthetic_features() -> list[str]:
+    return ["age", "sleep_pattern", "email_address", "free_text", "target_copy"]
+
+
 def synthetic_label_schema() -> dict:
     return {
         "schema_version": 1,
@@ -55,28 +59,44 @@ class DataValidationTests(unittest.TestCase):
     def test_requires_explicit_target_and_never_assumes_last_column(self):
         frame = synthetic_frame()
         with self.assertRaisesRegex(ValueError, "explicitly labeled target"):
-            prepare_data(frame, "missing")
+            prepare_data(frame, "missing", synthetic_features())
 
     def test_rejects_empty_data_missing_labels_and_single_class(self):
         with self.assertRaisesRegex(ValueError, "empty"):
-            prepare_data(pd.DataFrame(), "target")
+            prepare_data(pd.DataFrame(), "target", synthetic_features())
         frame = synthetic_frame()
         frame.loc[0, "class_label"] = None
         with self.assertRaisesRegex(ValueError, "missing values"):
-            prepare_data(frame, "class_label")
+            prepare_data(frame, "class_label", synthetic_features())
         frame = synthetic_frame()
         frame["class_label"] = "one-class"
         with self.assertRaisesRegex(ValueError, "at least two"):
-            prepare_data(frame, "class_label")
+            prepare_data(frame, "class_label", synthetic_features())
+        with self.assertRaisesRegex(ValueError, "explicit predictor feature schema"):
+            prepare_data(synthetic_frame(), "class_label", [])
 
     def test_rejects_target_as_a_predictor_and_missing_class_support(self):
         frame = synthetic_frame()
         with self.assertRaisesRegex(ValueError, "cannot also be a feature"):
             prepare_data(frame, "class_label", ["class_label"])
-        X, y = prepare_data(frame, "class_label")
+        X, y = prepare_data(frame, "class_label", synthetic_features())
         y.iloc[:56] = "lower"
         with self.assertRaisesRegex(ValueError, "rarest class"):
             compare_models(X, y, folds=5)
+
+    def test_deduplicates_profiles_and_rejects_conflicting_duplicate_labels(self):
+        frame = synthetic_frame()
+        duplicate = frame.iloc[[1]].copy()
+        duplicate.loc[:, "email_address"] = "different-id@example.test"
+        frame = pd.concat([frame, duplicate], ignore_index=True)
+        X, y = prepare_data(frame, "class_label", synthetic_features())
+        self.assertEqual(len(X), 60)
+        self.assertEqual(X.attrs["duplicate_predictor_rows_removed"], 1)
+
+        conflicting = frame.copy()
+        conflicting.loc[len(conflicting) - 1, "class_label"] = "higher" if y.iloc[1] == "lower" else "lower"
+        with self.assertRaisesRegex(ValueError, "conflicting target labels"):
+            prepare_data(conflicting, "class_label", synthetic_features())
 
     def test_requires_approved_label_schema_with_exact_classes(self):
         frame = synthetic_frame()
@@ -102,7 +122,7 @@ class FoldFittedPreprocessingTests(unittest.TestCase):
 
     def test_pipeline_imputes_and_ignores_unseen_categories(self):
         frame = synthetic_frame()
-        X, y = prepare_data(frame, "class_label")
+        X, y = prepare_data(frame, "class_label", synthetic_features())
         pipeline = make_pipeline(make_models(42)["logistic_regression"])
         pipeline.fit(X, y)
         new_row = X.iloc[[0]].copy()
@@ -113,7 +133,7 @@ class FoldFittedPreprocessingTests(unittest.TestCase):
     def test_cardinality_filter_is_fit_inside_each_training_fold(self):
         frame = synthetic_frame()
         frame["fold_boundary_text"] = [f"group-{i % 11}" for i in range(len(frame))]
-        X, y = prepare_data(frame, "class_label")
+        X, y = prepare_data(frame, "class_label", [*synthetic_features(), "fold_boundary_text"])
         full_fit = FeatureSchemaSelector().fit(X, y)
         self.assertIn("fold_boundary_text", full_fit.selected_features_)
 
@@ -143,7 +163,7 @@ class ArtifactAndInferenceTests(unittest.TestCase):
             report_path = root / "report.json"
             report = train(
                 frame, "class_label", synthetic_label_schema(), artifact_path, report_path,
-                folds=3, random_state=17, allow_test_schema=True,
+                feature_columns=synthetic_features(), folds=3, random_state=17, allow_test_schema=True,
             )
             self.assertEqual(set(report["models"]), set(make_models(17)))
             for metrics in report["models"].values():
@@ -167,7 +187,7 @@ class ArtifactAndInferenceTests(unittest.TestCase):
         with self.assertRaises(FileNotFoundError):
             load_artifact("does-not-exist.joblib")
         frame = synthetic_frame()
-        X, y = prepare_data(frame, "class_label")
+        X, y = prepare_data(frame, "class_label", synthetic_features())
         pipeline = make_pipeline(make_models(42)["logistic_regression"]).fit(X, y)
         artifact = {
             "artifact_version": 1,
@@ -187,3 +207,4 @@ class ArtifactAndInferenceTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+

@@ -7,6 +7,7 @@ The survey workbook that was previously tracked here contained sensitive respons
 ## Current status
 
 - ✅ Explicit target selection and a required approved label-schema file; no target is inferred from column position.
+- ✅ Reviewed predictor columns are required explicitly; exact duplicate predictor profiles are removed before CV, and conflicting labels stop training.
 - ✅ Fold-fitted preprocessing and schema checks inside each cross-validation pipeline.
 - ✅ Baseline and model comparison code, model artifact persistence, and an inference API.
 - ✅ Tests use artificial examples only.
@@ -51,7 +52,7 @@ Direct runtime dependencies are pinned in `requirements.txt`; `requirements.lock
 
 ## Training (only after labels are approved)
 
-The command requires an external dataset path, target column, and approved label schema explicitly. The removed workbook had no valid target and cannot produce a defensible risk model.
+The command requires an external dataset path, target column, approved label schema, and one or more explicitly reviewed predictor columns. Exact repeated predictor profiles with the same label are removed before cross-validation so copies cannot cross folds. Identical profiles with conflicting labels stop training for human resolution. The removed workbook had no valid target and cannot produce a defensible risk model.
 
 ```bash
 python -m src.train_model \
@@ -124,3 +125,4 @@ Fixtures are deterministic artificial examples. They verify label/schema validat
 **30 seconds:** “I found that the original script leaked preprocessing across folds and did not have a valid target. I replaced it with a pipeline that fits schema checks and preprocessing inside stratified CV, compares common baselines, persists the whole fitted pipeline, and serves predictions through a validated API. I have not claimed mental-health accuracy because the source survey has no approved labels.”
 
 **Key trade-off:** I omitted synthetic augmentation rather than perturbing categorical survey answers or fabricating labels. The next scientific decision is a validated target and consented annotation protocol, not a more complex estimator.
+

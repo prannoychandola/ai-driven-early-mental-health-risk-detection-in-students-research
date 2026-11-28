@@ -55,11 +55,13 @@ def load_dataset(path: Path) -> pd.DataFrame:
 
 
 def prepare_data(
-    frame: pd.DataFrame, target_column: str, feature_columns: list[str] | None = None
+    frame: pd.DataFrame, target_column: str, feature_columns: list[str]
 ) -> tuple[pd.DataFrame, pd.Series]:
     """Validate labels and choose predictors without learning from validation folds."""
     if frame.empty:
         raise ValueError("Dataset is empty.")
+    if not frame.columns.is_unique:
+        raise ValueError("Dataset has duplicate column names; rename them before training.")
     if target_column not in frame.columns:
         raise ValueError(
             f"Target column {target_column!r} was not found. Select an explicitly labeled target; "
@@ -71,19 +73,16 @@ def prepare_data(
     if y.nunique(dropna=True) < 2:
         raise ValueError("Classification requires at least two distinct target labels.")
 
-    if feature_columns is not None:
-        if not feature_columns:
-            raise ValueError("At least one --feature column must be provided.")
-        missing = [column for column in feature_columns if column not in frame.columns]
-        if missing:
-            raise ValueError(f"Feature columns were not found: {missing}")
-        if target_column in feature_columns:
-            raise ValueError("The target column cannot also be a feature.")
-        if len(set(feature_columns)) != len(feature_columns):
-            raise ValueError("Feature columns must be unique.")
-        selected = feature_columns
-    else:
-        selected = [column for column in frame.columns if column != target_column]
+    if not feature_columns:
+        raise ValueError("An explicit predictor feature schema is required; provide one or more --feature columns.")
+    missing = [column for column in feature_columns if column not in frame.columns]
+    if missing:
+        raise ValueError(f"Feature columns were not found: {missing}")
+    if target_column in feature_columns:
+        raise ValueError("The target column cannot also be a feature.")
+    if len(set(feature_columns)) != len(feature_columns):
+        raise ValueError("Feature columns must be unique.")
+    selected = feature_columns
 
     # Schema-name exclusions are deterministic. Any data-derived filtering,
     # including target-copy and high-cardinality checks, is fit inside each CV fold.
@@ -92,7 +91,25 @@ def prepare_data(
     ]
     if not predictors:
         raise ValueError("No predictor columns remain after identifier-field checks.")
-    return frame.loc[:, predictors].copy(), y
+
+    # Remove repeated feature profiles before any CV split so copies cannot land
+    # in both training and validation folds. Conflicting labels for the same
+    # reviewed feature profile require human resolution rather than guessing.
+    labeled_profiles = frame.loc[:, [*predictors, target_column]]
+    distinct_profiles = labeled_profiles.drop_duplicates()
+    conflicting_profiles = distinct_profiles.loc[
+        distinct_profiles.duplicated(subset=predictors, keep=False)
+    ]
+    if not conflicting_profiles.empty:
+        raise ValueError(
+            "Identical predictor profiles have conflicting target labels; resolve these duplicate-label conflicts before training."
+        )
+    duplicate_mask = labeled_profiles.duplicated(keep="first")
+    duplicate_count = int(duplicate_mask.sum())
+    cleaned = labeled_profiles.loc[~duplicate_mask].reset_index(drop=True)
+    X = cleaned.loc[:, predictors].copy()
+    X.attrs["duplicate_predictor_rows_removed"] = duplicate_count
+    return X, cleaned[target_column].copy()
 
 
 def make_models(random_state: int) -> dict[str, object]:
@@ -191,7 +208,7 @@ def train(
     label_schema: dict,
     artifact_path: Path,
     report_path: Path,
-    feature_columns: list[str] | None = None,
+    feature_columns: list[str] | None,
     folds: int = 5,
     random_state: int = 42,
     allow_test_schema: bool = False,
@@ -206,14 +223,15 @@ def train(
         "status": "research_only_requires_human_validated_labels",
         "target_column": target_column,
         "label_schema": validated_label_schema,
-        "rows": int(len(frame)),
+        "input_rows": int(len(frame)),
+        "rows": int(len(X)),
         "predictor_columns": list(X.columns),
         "excluded_identifier_columns": [
             column
             for column in frame.columns
             if column != target_column and FeatureSchemaSelector.is_identifier(column)
         ],
-        "duplicate_rows": int(frame.duplicated().sum()),
+        "duplicate_predictor_rows_removed": int(X.attrs.get("duplicate_predictor_rows_removed", 0)),
         "class_counts": {str(label): int(count) for label, count in y.value_counts().items()},
         "cross_validation": {"strategy": "StratifiedKFold", "folds": folds, "random_state": random_state},
         "selection_rule": "Highest mean weighted F1 across the same CV folds; accuracy breaks ties.",
@@ -269,7 +287,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--data", type=Path, required=True, help="Path to a separately approved and labeled dataset")
     parser.add_argument("--target", required=True, help="Explicit human-validated target column")
     parser.add_argument("--label-schema", type=Path, required=True, help="Approved JSON label definitions and review metadata")
-    parser.add_argument("--feature", action="append", dest="features", help="Allowed predictor column; repeat to set an explicit feature schema")
+    parser.add_argument("--feature", action="append", dest="features", required=True, help="Reviewed predictor column; repeat to define the explicit feature schema")
     parser.add_argument("--artifact", type=Path, default=ROOT / "artifacts" / "model.joblib")
     parser.add_argument("--report", type=Path, default=ROOT / "reports" / "cv-results.json")
     parser.add_argument("--folds", type=int, default=5)
@@ -302,3 +320,4 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
