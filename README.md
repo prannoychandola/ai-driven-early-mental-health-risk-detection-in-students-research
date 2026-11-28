@@ -1,6 +1,6 @@
 # Student Survey ML Pipeline (Research Prototype)
 
-This repository is being rebuilt as a reproducible, leakage-aware classification example. **It does not currently contain a valid mental-health risk model.** The checked-in survey workbook has no explicit, human-validated risk target, so no honest risk-prediction metrics can be reported. The previous training script treated the last free-response question as the target and printed hard-coded paper numbers; those claims have been removed.
+This repository is being rebuilt as a reproducible, leakage-aware classification example. **It does not currently contain a valid mental-health risk model.** The former survey workbook had no explicit, human-validated risk target, so no honest risk-prediction metrics can be reported. The previous training script treated the last free-response question as the target and printed hard-coded paper numbers; those claims have been removed.
 
 The survey workbook that was previously tracked here contained sensitive responses and identifying fields. It has been removed from the current repository and rewritten Git history. The `data/` directory is ignored to reduce the risk of accidentally re-adding private survey data. The training and test fixtures use artificial data only.
 
@@ -40,9 +40,9 @@ Identifier fields and suspicious outcome-like feature names are excluded by sche
 
 ## Label and data requirements
 
-Read [LABELING_GUIDELINES.md](LABELING_GUIDELINES.md) before considering training. A supervisor must define the target construct, class definitions, reference procedure, consent, and human adjudication process. The current workbook does not meet that prerequisite. The API and training code are generic engineering scaffolding; they do not create valid mental-health labels.
+Read [LABELING_GUIDELINES.md](LABELING_GUIDELINES.md) before considering training. A supervisor must define the target construct, class definitions, reference procedure, consent, and human adjudication process. The former workbook did not meet that prerequisite. The API and training code are generic engineering scaffolding; they do not create valid mental-health labels.
 
-The repository workbook is not included in automated tests. Before sharing or publishing any data, remove direct identifiers and free-response fields, confirm consent and data-use approval, and review repository history as well as the latest file. Deleting a file from the current version alone does not remove old Git history.
+The removed workbook is not included in automated tests. Before sharing or publishing any data, remove direct identifiers and free-response fields, confirm consent and data-use approval, and review repository history as well as the latest file. Deleting a file from the current version alone does not remove old Git history.
 
 ## Requirements
 
