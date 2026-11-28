@@ -9,6 +9,8 @@ import numpy as np
 import pandas as pd
 from sklearn.model_selection import StratifiedKFold, cross_validate
 
+from examples.synthetic_demo import FEATURES as DEMO_FEATURES
+from examples.synthetic_demo import make_demo_frame, make_test_label_schema
 from src.feature_schema import FeatureSchemaSelector
 from src.inference import load_artifact, predict, validate_features
 from src.labels import validate_label_schema
@@ -56,6 +58,15 @@ def synthetic_label_schema() -> dict:
 
 
 class DataValidationTests(unittest.TestCase):
+    def test_synthetic_demo_data_and_schema_are_explicitly_test_only(self):
+        frame = make_demo_frame()
+        self.assertEqual(len(frame), 121)
+        self.assertEqual(frame["demo_label"].nunique(), 2)
+        self.assertEqual(
+            int(frame[[*DEMO_FEATURES, "demo_label"]].duplicated().sum()), 1
+        )
+        self.assertEqual(make_test_label_schema()["approval"]["status"], "test_only")
+
     def test_requires_explicit_target_and_never_assumes_last_column(self):
         frame = synthetic_frame()
         with self.assertRaisesRegex(ValueError, "explicitly labeled target"):
@@ -165,6 +176,7 @@ class ArtifactAndInferenceTests(unittest.TestCase):
                 frame, "class_label", synthetic_label_schema(), artifact_path, report_path,
                 feature_columns=synthetic_features(), folds=3, random_state=17, allow_test_schema=True,
             )
+            self.assertEqual(report["data_provenance"], "synthetic_test_only")
             self.assertEqual(set(report["models"]), set(make_models(17)))
             for metrics in report["models"].values():
                 for metric in ("accuracy", "precision_weighted", "recall_weighted", "f1_weighted", "roc_auc_ovr_weighted"):

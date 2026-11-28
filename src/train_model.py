@@ -221,6 +221,7 @@ def train(
     labels = list(pd.unique(y))
     report = {
         "status": "research_only_requires_human_validated_labels",
+        "data_provenance": "synthetic_test_only" if allow_test_schema else "approved_external_dataset",
         "target_column": target_column,
         "label_schema": validated_label_schema,
         "input_rows": int(len(frame)),

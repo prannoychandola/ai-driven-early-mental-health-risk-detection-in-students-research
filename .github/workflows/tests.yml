@@ -21,6 +21,10 @@ jobs:
       - run: python -m pip install -r requirements-dev.txt
       - run: python -m pytest -q
       - run: python -m src.train_model --help
+      - name: Run and verify the synthetic-only end-to-end demo
+        run: |
+          python -m examples.synthetic_demo > "$RUNNER_TEMP/synthetic-demo.json"
+          python -c 'import json, os, pathlib; report=json.loads(pathlib.Path(os.environ["RUNNER_TEMP"], "synthetic-demo.json").read_text()); assert report["data_provenance"] == "synthetic_test_only"; assert "SYNTHETIC SOFTWARE DEMO ONLY" in report["notice"]; assert report["duplicate_predictor_rows_removed"] == 1; print("Synthetic-only demo completed; metrics omitted from CI logs.")'
 
   container-build:
     runs-on: ubuntu-latest

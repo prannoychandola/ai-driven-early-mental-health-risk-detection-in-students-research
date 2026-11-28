@@ -94,7 +94,7 @@ Adding Gaussian noise to encoded categories can create invalid responses, and ge
 
 ### “What does the current test result prove?”
 
-“The 15 tests cover the synthetic model pipeline, label and feature validation, duplicates, missing values, model persistence and inference, and FastAPI request and error behavior. They verify software behavior, not clinical validity, fairness, external generalization, Docker execution, or real prediction performance.”
+“The 16 tests cover the synthetic model pipeline, label and feature validation, duplicates, missing values, model persistence and inference, and FastAPI request and error behavior. The synthetic demo also runs spreadsheet loading through prediction using temporary test-only files. They verify software behavior, not clinical validity, fairness, external generalization, or real prediction performance.”
 
 ### “What would you do next?”
 
@@ -109,5 +109,6 @@ Adding Gaussian noise to encoded categories can create invalid responses, and ge
 - [API service](../app.py)
 - [Synthetic-only model tests](../tests/test_modeling.py)
 - [API behavior tests](../tests/test_api.py)
+- [Clearly marked synthetic demo](../examples/synthetic_demo.py)
 - [Labeling prerequisites](../LABELING_GUIDELINES.md)
 
