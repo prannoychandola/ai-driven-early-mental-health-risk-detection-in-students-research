@@ -1,0 +1,126 @@
+# Student Survey ML Pipeline (Research Prototype)
+
+This repository is being rebuilt as a reproducible, leakage-aware classification example. **It does not currently contain a valid mental-health risk model.** The checked-in survey workbook has no explicit, human-validated risk target, so no honest risk-prediction metrics can be reported. The previous training script treated the last free-response question as the target and printed hard-coded paper numbers; those claims have been removed.
+
+The survey workbook that was previously tracked here contained sensitive responses and identifying fields. It has been removed from the current repository and rewritten Git history. The `data/` directory is ignored to reduce the risk of accidentally re-adding private survey data. The training and test fixtures use artificial data only.
+
+## Current status
+
+- ✅ Explicit target selection and a required approved label-schema file; no target is inferred from column position.
+- ✅ Fold-fitted preprocessing and schema checks inside each cross-validation pipeline.
+- ✅ Baseline and model comparison code, model artifact persistence, and an inference API.
+- ✅ Tests use artificial examples only.
+- ⛔ A validated target, class definitions, and approved labels are not present; genuine project results are therefore unavailable.
+- ⛔ Do not deploy this as a mental-health screening service. A model trained on unvalidated labels would be misleading and potentially harmful.
+
+## Architecture
+
+```text
+Approved labeled table
+       │
+       ├── Explicit target and reviewed feature allowlist
+       │
+       ▼
+Stratified CV ── each fold fits its own schema filtering, imputers,
+       │          one-hot encoder, scaler, and estimator
+       ▼
+Compare dummy, logistic regression, decision tree, random forest,
+SVM, and gradient boosting
+       │
+       ├── CV means and standard deviations, ROC-AUC, per-class report,
+       │   confusion matrix, selection caveat
+       ▼
+Refit selected pipeline → trusted Joblib artifact → FastAPI inference
+```
+
+Identifier fields and suspicious outcome-like feature names are excluded by schema rules. Constant, duplicate, target-copy, and high-cardinality text columns are detected in the pipeline's `fit` step, so these checks are learned separately within each training fold. Numeric values are median-imputed and scaled; categorical values are most-frequent-imputed and one-hot encoded with unknown categories ignored. No synthetic samples are generated: there is no validated augmentation method for the mixed survey data.
+
+## Label and data requirements
+
+Read [LABELING_GUIDELINES.md](LABELING_GUIDELINES.md) before considering training. A supervisor must define the target construct, class definitions, reference procedure, consent, and human adjudication process. The current workbook does not meet that prerequisite. The API and training code are generic engineering scaffolding; they do not create valid mental-health labels.
+
+The repository workbook is not included in automated tests. Before sharing or publishing any data, remove direct identifiers and free-response fields, confirm consent and data-use approval, and review repository history as well as the latest file. Deleting a file from the current version alone does not remove old Git history.
+
+## Requirements
+
+- Python 3.11 or newer
+- Install runtime dependencies: `python -m pip install -r requirements.txt`
+- Install development dependencies: `python -m pip install -r requirements-dev.txt`
+
+Direct runtime dependencies are pinned in `requirements.txt`; `requirements.lock` records the exact runtime and test dependency resolution used by CI and Docker. Install the locked development environment with `python -m pip install -r requirements-dev.txt`.
+
+## Training (only after labels are approved)
+
+The command requires an external dataset path, target column, and approved label schema explicitly. The removed workbook had no valid target and cannot produce a defensible risk model.
+
+```bash
+python -m src.train_model \
+  --data /path/to/approved_labeled_survey.xlsx \
+  --target approved_target_column \
+  --label-schema docs/approved-label-schema.json \
+  --feature age \
+  --feature sleep_pattern \
+  --artifact artifacts/model.joblib \
+  --report reports/cv-results.json
+```
+
+Repeat `--feature` for each reviewed predictor. The JSON label schema must contain approved class definitions and reviewer metadata; the code rejects test-only schemas outside its tests. Each class must have at least as many examples as the number of CV folds. The training report contains aggregate metrics and schema decisions only; it does not serialize survey rows. Cross-validation scores compare candidate models on the same folds, so the winning score is exploratory and not an independent estimate after model selection. A separate locked test set or nested validation is needed for a final performance claim.
+
+The command reports accuracy, weighted precision/recall/F1, weighted one-vs-rest ROC-AUC, fold means and standard deviations, a confusion matrix, and per-class metrics. It chooses the best candidate by mean weighted F1, using mean accuracy to break ties. This choice is an engineering default, not a clinically justified decision threshold.
+
+## Inference API
+
+The API loads one trusted artifact at startup and exposes:
+
+- `GET /health`
+- `POST /predict` with a JSON object containing a `features` object
+- `GET /docs` for the generated OpenAPI page
+
+Example request (field names must match the trained artifact):
+
+```json
+{"features": {"age": 21, "sleep_pattern": "regular"}}
+```
+
+Missing feature values are imputed by the trained pipeline. Unknown categorical values are ignored by the encoder. Class probabilities are returned for estimators that support them. Unknown fields, arrays/objects in individual fields, and invalid numeric values are rejected. Request validation responses and application logs do not echo feature values.
+
+The API cannot start until a model artifact exists:
+
+```bash
+uvicorn app:app --host 127.0.0.1 --port 8000
+```
+
+Set `MODEL_PATH` to use a different artifact. Only load artifacts you created and trust; Joblib uses pickle-based serialization.
+
+## Docker
+
+After creating an approved model artifact, build and run the API image:
+
+```bash
+docker build -t student-survey-model .
+docker run --rm -p 8000:8000 student-survey-model
+```
+
+The image excludes the workbook, tests, reports, and screenshots. It includes the model artifact, which may itself encode information about training data; review it before sharing or deploying the image. The service is a research demonstration and is not approved for real student screening.
+
+## Tests
+
+```bash
+python -m pytest -q
+```
+
+Fixtures are deterministic artificial examples. They verify label/schema validation, missing values, unknown categories, dimensions, CV metric generation, artifact loading, prediction consistency, and API behavior. Passing these checks validates software behavior only, not mental-health prediction or clinical performance.
+
+## Limitations
+
+- There is no approved ground-truth risk target or consented labeled dataset in this repository.
+- No meaningful model score, fairness claim, clinical validation, or deployment claim is available.
+- A small convenience survey would not establish generalization across institutions or student populations.
+- Class weighting and the candidate models are baseline choices that require review once valid labels exist.
+- Model selection on CV scores is optimistic; independent evaluation must be designed before interpreting performance.
+
+## Interview explanation
+
+**30 seconds:** “I found that the original script leaked preprocessing across folds and did not have a valid target. I replaced it with a pipeline that fits schema checks and preprocessing inside stratified CV, compares common baselines, persists the whole fitted pipeline, and serves predictions through a validated API. I have not claimed mental-health accuracy because the source survey has no approved labels.”
+
+**Key trade-off:** I omitted synthetic augmentation rather than perturbing categorical survey answers or fabricating labels. The next scientific decision is a validated target and consented annotation protocol, not a more complex estimator.

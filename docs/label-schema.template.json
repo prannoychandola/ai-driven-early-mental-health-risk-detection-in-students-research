@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "target_column": "",
+  "intended_construct": "",
+  "reference_procedure": "",
+  "classes": [
+    {
+      "value": "",
+      "name": "",
+      "definition": ""
+    },
+    {
+      "value": "",
+      "name": "",
+      "definition": ""
+    }
+  ],
+  "approval": {
+    "status": "pending",
+    "reference": "",
+    "reviewer": "",
+    "date": ""
+  }
+}

@@ -1,0 +1,83 @@
+from __future__ import annotations
+
+import json
+import logging
+import tempfile
+import unittest
+from pathlib import Path
+
+from httpx import ASGITransport, AsyncClient
+
+from app import JsonLogFormatter, LOGGER, create_app
+from src.train_model import train
+from tests.test_modeling import synthetic_frame, synthetic_label_schema
+
+
+class ApiTests(unittest.IsolatedAsyncioTestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.temporary = tempfile.TemporaryDirectory()
+        cls.artifact = Path(cls.temporary.name) / "model.joblib"
+        train(
+            synthetic_frame(), "class_label", synthetic_label_schema(), cls.artifact,
+            Path(cls.temporary.name) / "report.json", folds=3, random_state=23,
+            allow_test_schema=True,
+        )
+
+    async def asyncSetUp(self):
+        self.app = create_app(self.artifact)
+        self.lifespan = self.app.router.lifespan_context(self.app)
+        await self.lifespan.__aenter__()
+        self.client = AsyncClient(transport=ASGITransport(app=self.app), base_url="http://test")
+
+    async def asyncTearDown(self):
+        await self.client.aclose()
+        await self.lifespan.__aexit__(None, None, None)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.temporary.cleanup()
+
+    async def test_health_and_prediction_endpoints(self):
+        self.assertEqual((await self.client.get("/health")).json(), {"status": "ready"})
+        response = await self.client.post(
+            "/predict", json={"features": {"age": 22, "sleep_pattern": "unknown synthetic category"}}
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(response.json()["prediction"], {"lower", "higher"})
+        self.assertIsNotNone(response.json()["probabilities"])
+
+    async def test_invalid_dimensions_extra_fields_and_non_numeric_input(self):
+        response = await self.client.post("/predict", json={"features": [21, "regular"]})
+        self.assertEqual(response.status_code, 422)
+        self.assertNotIn("person-", response.text)
+        response = await self.client.post("/predict", json={"features": {"unexpected": 1}})
+        self.assertEqual(response.status_code, 422)
+        self.assertIn("Unexpected feature", response.text)
+        response = await self.client.post("/predict", json={"features": {"age": "twenty"}})
+        self.assertEqual(response.status_code, 422)
+
+    async def test_request_validation_does_not_echo_input_values(self):
+        response = await self.client.post("/predict", json={"features": {"age": "private-sentinel"}, "other": "secret-sentinel"})
+        self.assertEqual(response.status_code, 422)
+        self.assertNotIn("private-sentinel", response.text)
+        self.assertNotIn("secret-sentinel", response.text)
+
+    async def test_http_errors_use_a_structured_response(self):
+        response = await self.client.get("/missing-route")
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.json()["error"]["code"], "not_found")
+
+    def test_application_logs_are_json_and_do_not_capture_request_values(self):
+        self.assertIsInstance(LOGGER.handlers[0].formatter, JsonLogFormatter)
+        record = logging.LogRecord(
+            "mental_health.api", logging.INFO, "app.py", 1, "Prediction completed", (), None
+        )
+        record.model = "synthetic-test-model"
+        rendered = LOGGER.handlers[0].formatter.format(record)
+        self.assertEqual(json.loads(rendered)["model"], "synthetic-test-model")
+        self.assertNotIn("private-sentinel", rendered)
+
+
+if __name__ == "__main__":
+    unittest.main()
