@@ -45,6 +45,7 @@ External approved dataset + explicit target + reviewed features
 
 - The former public workbook contained student survey responses, identifying fields, and free-response content. It has been removed from the current GitHub branch and its reachable Git history.
 - The workbook did not provide a validated mental-health risk target. No class labels, performance metrics, fairness claims, or individual-level predictions are available to defend.
+- The demo generator creates a separate seeded noisy toy target from artificial features; its scores measure only how the pipeline behaves against that artificial rule.
 - Training requires a separately approved dataset and a JSON schema containing exact class values, definitions, reference procedure, and reviewer approval metadata.
 - The training CLI accepts only an approved label schema. Unit tests use a private test-only flag with artificial labels; those labels do not represent students or mental-health outcomes.
 

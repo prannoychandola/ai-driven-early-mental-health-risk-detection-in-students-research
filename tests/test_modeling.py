@@ -60,8 +60,15 @@ def synthetic_label_schema() -> dict:
 class DataValidationTests(unittest.TestCase):
     def test_synthetic_demo_data_and_schema_are_explicitly_test_only(self):
         frame = make_demo_frame()
+        self.assertTrue(frame.equals(make_demo_frame()))
         self.assertEqual(len(frame), 121)
         self.assertEqual(frame["demo_label"].nunique(), 2)
+        self.assertFalse(
+            np.array_equal(
+                frame["demo_label"].eq("demo_class_1"),
+                frame["engagement_score"].gt(0),
+            )
+        )
         self.assertEqual(
             int(frame[[*DEMO_FEATURES, "demo_label"]].duplicated().sum()), 1
         )
@@ -221,4 +228,3 @@ class ArtifactAndInferenceTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
-
