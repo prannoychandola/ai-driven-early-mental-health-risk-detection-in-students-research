@@ -2,9 +2,9 @@
 
 ## Current status
 
-The repository's survey workbook does not contain a validated mental-health risk target. Its consent field is not a target, and the final free-response question is not a target. Do not infer risk labels from open text, encode survey responses into severity levels, or use model-generated labels as ground truth. No training or clinical-performance claims are valid until this document is completed and the resulting labels are reviewed.
+The survey workbook removed from the repository did not contain a validated mental-health risk target. Its consent field is not a target, and the final free-response question is not a target. Do not infer risk labels from open text, encode survey responses into severity levels, or use model-generated labels as ground truth. No training or clinical-performance claims are valid until this document is completed and the resulting labels are reviewed.
 
-The existing questionnaire responses are sensitive. Keep any source data, annotations, and row-level labels access-controlled. Do not include identifiers, free-response text, or individual labels in logs, screenshots, test fixtures, or benchmark reports.
+Any original questionnaire responses are sensitive. Keep any source data, annotations, and row-level labels access-controlled. Do not include identifiers, free-response text, or individual labels in logs, screenshots, test fixtures, or benchmark reports.
 
 ## Required decisions before labeling
 
