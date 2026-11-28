@@ -102,7 +102,7 @@ Adding Gaussian noise to encoded categories can create invalid responses, and ge
 
 ### “What does the API metrics endpoint measure?”
 
-“\x60GET /metrics\x60 exposes aggregate request and prediction counts, 4xx/5xx counts, and cumulative latency, without labels, identifiers, or feature values. The counters are process-local and reset on restart; they are not a multi-worker or durable monitoring system. I would restrict endpoint access and connect a shared metrics backend before production use.”
+“GET /metrics exposes aggregate request and prediction counts, 4xx/5xx counts, and cumulative latency, without labels, identifiers, or feature values. The counters are process-local and reset on restart; they are not a multi-worker or durable monitoring system. I would restrict endpoint access and connect a shared metrics backend before production use.”
 
 ## Evidence to point to
 
