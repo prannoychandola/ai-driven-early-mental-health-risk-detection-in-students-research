@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import json
 from pathlib import Path
 import tempfile
@@ -74,50 +75,72 @@ def make_test_label_schema() -> dict:
     }
 
 
+def run_demo(root: Path, artifact_lifecycle: str) -> dict:
+    root.mkdir(parents=True, exist_ok=True)
+    dataset_path = root / "synthetic_demo.xlsx"
+    schema_path = root / "test-only-label-schema.json"
+    artifact_path = root / "synthetic-model.joblib"
+    report_path = root / "synthetic-report.json"
+
+    make_demo_frame().to_excel(dataset_path, index=False)
+    schema_path.write_text(
+        json.dumps(make_test_label_schema(), indent=2) + "\n", encoding="utf-8"
+    )
+    frame = load_dataset(dataset_path)
+    schema = json.loads(schema_path.read_text(encoding="utf-8"))
+    report = train(
+        frame=frame,
+        target_column=TARGET,
+        label_schema=schema,
+        artifact_path=artifact_path,
+        report_path=report_path,
+        feature_columns=FEATURES,
+        folds=5,
+        random_state=SEED,
+        allow_test_schema=True,
+    )
+    artifact = load_artifact(artifact_path, allow_test_only=True)
+    prediction = predict(
+        artifact,
+        {"age": 21, "engagement_score": 0.25, "study_routine": "steady"},
+    )
+
+    return {
+        "notice": "SYNTHETIC SOFTWARE DEMO ONLY - not real survey data or mental-health performance evidence.",
+        "data_provenance": report["data_provenance"],
+        "input_rows": report["input_rows"],
+        "rows_after_duplicate_removal": report["rows"],
+        "duplicate_predictor_rows_removed": report["duplicate_predictor_rows_removed"],
+        "selected_model": report["selected_model"],
+        "synthetic_cross_validation_metrics": report["models"][report["selected_model"]],
+        "prediction_for_artificial_example": prediction,
+        "validation_caveat": report["metric_caveat"],
+        "artifact_lifecycle": artifact_lifecycle,
+        "test_only_model_artifact": str(artifact_path),
+    }
+
+
 def main() -> None:
-    with tempfile.TemporaryDirectory(prefix="mental-health-synthetic-demo-") as temporary:
-        root = Path(temporary)
-        dataset_path = root / "synthetic_demo.xlsx"
-        schema_path = root / "test-only-label-schema.json"
-        artifact_path = root / "synthetic-model.joblib"
-        report_path = root / "synthetic-report.json"
-
-        make_demo_frame().to_excel(dataset_path, index=False)
-        schema_path.write_text(
-            json.dumps(make_test_label_schema(), indent=2) + "\n", encoding="utf-8"
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--output-dir",
+        type=Path,
+        help="Optional directory to retain clearly synthetic test-only files for isolated verification.",
+    )
+    args = parser.parse_args()
+    if args.output_dir is not None:
+        result = run_demo(
+            args.output_dir,
+            "Test-only files retained in the explicitly requested output directory.",
         )
-        frame = load_dataset(dataset_path)
-        schema = json.loads(schema_path.read_text(encoding="utf-8"))
-        report = train(
-            frame=frame,
-            target_column=TARGET,
-            label_schema=schema,
-            artifact_path=artifact_path,
-            report_path=report_path,
-            feature_columns=FEATURES,
-            folds=5,
-            random_state=SEED,
-            allow_test_schema=True,
-        )
-        artifact = load_artifact(artifact_path)
-        prediction = predict(
-            artifact,
-            {"age": 21, "engagement_score": 0.25, "study_routine": "steady"},
-        )
-
-        output = {
-            "notice": "SYNTHETIC SOFTWARE DEMO ONLY - not real survey data or mental-health performance evidence.",
-            "data_provenance": report["data_provenance"],
-            "input_rows": report["input_rows"],
-            "rows_after_duplicate_removal": report["rows"],
-            "duplicate_predictor_rows_removed": report["duplicate_predictor_rows_removed"],
-            "selected_model": report["selected_model"],
-            "synthetic_cross_validation_metrics": report["models"][report["selected_model"]],
-            "prediction_for_artificial_example": prediction,
-            "validation_caveat": report["metric_caveat"],
-            "artifact_lifecycle": "Created only in a temporary directory and removed when this command exits.",
-        }
-        print(json.dumps(output, indent=2, ensure_ascii=False))
+        result["test_only_model_artifact"] = str(args.output_dir / "synthetic-model.joblib")
+    else:
+        with tempfile.TemporaryDirectory(prefix="mental-health-synthetic-demo-") as temporary:
+            result = run_demo(
+                Path(temporary),
+                "Created only in a temporary directory and removed when this command exits.",
+            )
+    print(json.dumps(result, indent=2, ensure_ascii=False))
 
 
 if __name__ == "__main__":

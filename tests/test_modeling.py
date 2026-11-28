@@ -185,7 +185,9 @@ class ArtifactAndInferenceTests(unittest.TestCase):
                     self.assertTrue(np.isfinite(metrics[metric]["std"]))
             self.assertTrue(artifact_path.is_file())
             self.assertEqual(json.loads(report_path.read_text(encoding="utf-8"))["selected_model"], report["selected_model"])
-            artifact = load_artifact(artifact_path)
+            with self.assertRaisesRegex(ValueError, "test-only model artifact"):
+                load_artifact(artifact_path)
+            artifact = load_artifact(artifact_path, allow_test_only=True)
             result = predict(artifact, {"age": 21, "sleep_pattern": "unseen synthetic category"})
             self.assertIn(result["prediction"], {"lower", "higher"})
             self.assertAlmostEqual(sum(result["probabilities"].values()), 1.0)

@@ -25,7 +25,7 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
         )
 
     async def asyncSetUp(self):
-        self.app = create_app(self.artifact)
+        self.app = create_app(self.artifact, allow_test_only_artifact=True)
         self.lifespan = self.app.router.lifespan_context(self.app)
         await self.lifespan.__aenter__()
         self.client = AsyncClient(transport=ASGITransport(app=self.app), base_url="http://test")
@@ -46,6 +46,11 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn(response.json()["prediction"], {"lower", "higher"})
         self.assertIsNotNone(response.json()["probabilities"])
+
+    async def test_test_only_artifact_is_refused_without_explicit_opt_in(self):
+        application = create_app(self.artifact)
+        with self.assertRaisesRegex(ValueError, "test-only model artifact"):
+            await application.router.lifespan_context(application).__aenter__()
 
     async def test_invalid_dimensions_extra_fields_and_non_numeric_input(self):
         response = await self.client.post("/predict", json={"features": [21, "regular"]})

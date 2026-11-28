@@ -30,5 +30,31 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -r requirements-dev.txt
+      - name: Prepare an explicitly synthetic artifact for the container check
+        run: |
+          python -m examples.synthetic_demo --output-dir "$RUNNER_TEMP/synthetic-demo" > "$RUNNER_TEMP/synthetic-demo-output.json"
+          python -c 'import json, os, pathlib; report=json.loads(pathlib.Path(os.environ["RUNNER_TEMP"], "synthetic-demo-output.json").read_text()); assert report["data_provenance"] == "synthetic_test_only"; assert "SYNTHETIC SOFTWARE DEMO ONLY" in report["notice"]; print("Prepared test-only model; synthetic metrics omitted.")'
+          mkdir -p artifacts
+          cp "$RUNNER_TEMP/synthetic-demo/synthetic-model.joblib" artifacts/model.joblib
       - run: docker build -t student-survey-model:ci .
+      - name: Run container and verify health and prediction routes
+        run: |
+          container_id=""
+          cleanup() {
+            if [ -n "$container_id" ]; then docker rm -f "$container_id" >/dev/null 2>&1 || true; fi
+            rm -f artifacts/model.joblib
+          }
+          trap cleanup EXIT
+          container_id=$(docker run -d --rm -e ALLOW_TEST_ONLY_ARTIFACT=true -p 8000:8000 student-survey-model:ci)
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:8000/health > "$RUNNER_TEMP/health.json"; then break; fi
+            sleep 1
+          done
+          python -c 'import json, os, pathlib; assert json.loads(pathlib.Path(os.environ["RUNNER_TEMP"], "health.json").read_text())["status"] == "ready"'
+          curl --fail --silent -X POST http://127.0.0.1:8000/predict -H 'Content-Type: application/json' -d '{"features":{"age":21,"engagement_score":0.25,"study_routine":"steady"}}' > "$RUNNER_TEMP/prediction.json"
+          python -c 'import json, os, pathlib; result=json.loads(pathlib.Path(os.environ["RUNNER_TEMP"], "prediction.json").read_text()); assert result["prediction"] in {"demo_class_0", "demo_class_1"}; print("Container health and synthetic prediction routes passed.")'
 

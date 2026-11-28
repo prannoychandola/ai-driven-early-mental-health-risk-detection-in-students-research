@@ -56,12 +56,17 @@ class PredictionResponse(BaseModel):
     probabilities: dict[str, float] | None
 
 
-def create_app(model_path: str | Path = DEFAULT_MODEL_PATH) -> FastAPI:
+def create_app(
+    model_path: str | Path = DEFAULT_MODEL_PATH,
+    allow_test_only_artifact: bool = False,
+) -> FastAPI:
     artifact_path = Path(model_path)
 
     @asynccontextmanager
     async def lifespan(application: FastAPI):
-        application.state.artifact = load_artifact(artifact_path)
+        application.state.artifact = load_artifact(
+            artifact_path, allow_test_only=allow_test_only_artifact
+        )
         LOGGER.info("Trusted model artifact loaded", extra={"model": application.state.artifact["model_name"]})
         yield
         application.state.artifact = None
@@ -131,4 +136,8 @@ def create_app(model_path: str | Path = DEFAULT_MODEL_PATH) -> FastAPI:
     return application
 
 
-app = create_app(os.environ.get("MODEL_PATH", DEFAULT_MODEL_PATH))
+app = create_app(
+    os.environ.get("MODEL_PATH", DEFAULT_MODEL_PATH),
+    allow_test_only_artifact=os.environ.get("ALLOW_TEST_ONLY_ARTIFACT", "").lower() == "true",
+)
+

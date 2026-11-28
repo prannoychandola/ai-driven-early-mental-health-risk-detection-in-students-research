@@ -90,11 +90,11 @@ Adding Gaussian noise to encoded categories can create invalid responses, and ge
 
 ### “Can the API return a mental-health risk prediction today?”
 
-“No. There is no approved labeled dataset or trusted model artifact, and the API intentionally fails startup without an artifact. The endpoint tests create a temporary model from artificial fixtures to test software behavior only.”
+“No. There is no approved labeled dataset or project model artifact. The API fails startup without an artifact and rejects artifacts marked `test_only` by default. The tests and container smoke check explicitly opt in to a temporary artificial artifact to verify software behavior only.”
 
 ### “What does the current test result prove?”
 
-“The 16 tests cover the synthetic model pipeline, label and feature validation, duplicates, missing values, model persistence and inference, and FastAPI request and error behavior. The synthetic demo also runs spreadsheet loading through prediction using temporary test-only files. They verify software behavior, not clinical validity, fairness, external generalization, or real prediction performance.”
+“The 17 tests cover the synthetic model pipeline, label and feature validation, duplicates, missing values, model persistence and inference, and FastAPI request and error behavior. The synthetic demo also runs spreadsheet loading through prediction using temporary test-only files, and CI smoke-tests the container using a clearly synthetic artifact. These verify software behavior, not clinical validity, fairness, external generalization, or real prediction performance.”
 
 ### “What would you do next?”
 

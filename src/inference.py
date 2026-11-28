@@ -12,7 +12,7 @@ import numpy as np
 import pandas as pd
 
 
-def load_artifact(path: str | Path) -> dict[str, Any]:
+def load_artifact(path: str | Path, allow_test_only: bool = False) -> dict[str, Any]:
     artifact_path = Path(path)
     if not artifact_path.is_file():
         raise FileNotFoundError(f"Model artifact not found: {artifact_path}")
@@ -24,6 +24,15 @@ def load_artifact(path: str | Path) -> dict[str, Any]:
         raise ValueError("Model artifact is missing required metadata.")
     if artifact["artifact_version"] != 1:
         raise ValueError("Unsupported model artifact version.")
+    label_schema = artifact.get("label_schema")
+    approval = label_schema.get("approval") if isinstance(label_schema, Mapping) else None
+    if not isinstance(approval, Mapping):
+        raise ValueError("Model artifact has no validated label provenance.")
+    label_status = approval.get("status")
+    if label_status == "test_only" and not allow_test_only:
+        raise ValueError("Refusing to load a test-only model artifact outside an explicit test environment.")
+    if label_status not in {"approved", "test_only"}:
+        raise ValueError("Model artifact does not have an approved or explicitly test-only label schema.")
     if not isinstance(artifact["feature_columns"], list) or not artifact["feature_columns"]:
         raise ValueError("Model artifact has an invalid feature schema.")
     if not callable(getattr(artifact["pipeline"], "predict", None)):
@@ -72,3 +81,4 @@ def predict(artifact: Mapping[str, Any], features: Mapping[str, Any]) -> dict[st
             for label, probability in zip(classes, probabilities, strict=True)
         }
     return result
+
