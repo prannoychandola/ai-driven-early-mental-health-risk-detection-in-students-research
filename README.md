@@ -4,7 +4,7 @@ This repository is being rebuilt as a reproducible, leakage-aware classification
 
 The survey workbook that was previously tracked here contained sensitive responses and identifying fields. It has been removed from the current repository and rewritten Git history. The `data/` directory is ignored to reduce the risk of accidentally re-adding private survey data. The training and test fixtures use artificial data only.
 
-Legacy feature-importance, confusion-matrix, and predicted-risk figures were also removed because no approved target or reviewed labels exist to support them as project results.
+Legacy feature-importance, confusion-matrix, and predicted-risk figures were removed from the current branch because no approved target or reviewed labels support them as project results; their earlier versions remain in Git history.
 
 ## Current status
 
