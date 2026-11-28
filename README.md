@@ -87,6 +87,7 @@ The API loads one trusted artifact at startup and exposes:
 
 - `GET /health`
 - `POST /predict` with a JSON object containing a `features` object
+- `GET /metrics` for process-local request/error counts and cumulative latency
 - `GET /docs` for the generated OpenAPI page
 
 Example request (field names must match the trained artifact):
@@ -96,6 +97,8 @@ Example request (field names must match the trained artifact):
 ```
 
 Missing feature values are imputed by the trained pipeline. Unknown categorical values are ignored by the encoder. Class probabilities are returned for estimators that support them. Unknown fields, arrays/objects in individual fields, and invalid numeric values are rejected. Request validation responses and application logs do not echo feature values.
+
+The metrics endpoint reports aggregate request and prediction counts, 4xx/5xx counts, and latency totals without labels, identifiers, or request values. Counters are in-memory per process and reset when that process restarts; the metrics scrape itself is counted after its response is formed. Restrict access to the endpoint before deploying the service.
 
 The API cannot start until a model artifact exists. It also rejects artifacts created from `test_only` schemas unless the explicit `ALLOW_TEST_ONLY_ARTIFACT=true` testing override is set. Keep that override for isolated tests only; do not use it with a deployed service.
 
@@ -123,7 +126,7 @@ python -m pytest -q
 python -m ruff check app.py src tests examples
 ```
 
-Fixtures are deterministic artificial examples. They verify label/schema validation, missing values, unknown categories, dimensions, CV metric generation, artifact loading, prediction consistency, and API behavior. Passing these checks validates software behavior only, not mental-health prediction or clinical performance.
+Fixtures are deterministic artificial examples. They verify label/schema validation, missing values, unknown categories, dimensions, CV metric generation, artifact loading, prediction consistency, API behavior, and privacy-safe operational metrics. Passing these checks validates software behavior only, not mental-health prediction or clinical performance.
 
 GitHub Actions also runs the pinned Ruff linter with Python correctness and undefined/unused-name checks before the test suite.
 
@@ -140,6 +143,3 @@ GitHub Actions also runs the pinned Ruff linter with Python correctness and unde
 **30 seconds:** “I found that the original script leaked preprocessing across folds and did not have a valid target. I replaced it with a pipeline that fits schema checks and preprocessing inside stratified CV, compares common baselines, persists the whole fitted pipeline, and serves predictions through a validated API. I have not claimed mental-health accuracy because the source survey has no approved labels.”
 
 **Key trade-off:** I omitted synthetic augmentation rather than perturbing categorical survey answers or fabricating labels. The next scientific decision is a validated target and consented annotation protocol, not a more complex estimator. See the [interview guide](docs/INTERVIEW_GUIDE.md) for a two-minute walkthrough, architecture, technical trade-offs, and follow-up questions.
-
-
-

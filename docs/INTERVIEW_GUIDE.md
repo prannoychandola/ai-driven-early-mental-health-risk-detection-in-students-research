@@ -12,7 +12,7 @@ Use this explanation to describe the engineering that exists today. Do not prese
 
 “The training command now requires the dataset path, target column, approved label schema, and one or more reviewed feature columns. It rejects missing or unapproved labels, drops identifier-like fields, removes exact repeated feature profiles before cross-validation, and stops if the same profile has conflicting labels. A scikit-learn pipeline fits the remaining target-copy, constant, duplicate-column, and high-cardinality checks within each fold, followed by numeric median imputation and scaling or categorical imputation and one-hot encoding. Unknown categories are ignored at inference.
 
-“I compare a prior baseline with logistic regression, decision tree, random forest, calibrated SVM, and gradient boosting using the same stratified folds. The report includes weighted classification metrics, one-vs-rest ROC-AUC, fold means and standard deviations, out-of-fold confusion and per-class summaries, plus a model-selection caveat. The complete preprocessing and estimator pipeline is saved together and loaded by a FastAPI service. Tests exercise this with artificial labels only. The service is not ready for real screening until approved labels exist, and its cross-validation winner is not an independent performance estimate.”
+“I compare a prior baseline with logistic regression, decision tree, random forest, calibrated SVM, and gradient boosting using the same stratified folds. The report includes weighted classification metrics, one-vs-rest ROC-AUC, fold means and standard deviations, out-of-fold confusion and per-class summaries, plus a model-selection caveat. The complete preprocessing and estimator pipeline is saved together and loaded by a FastAPI service. The API emits structured request logs and exposes data-free aggregate request, error, and latency metrics; counters are in-memory per process. Tests exercise this with artificial labels only. The service is not ready for real screening until approved labels exist, and its cross-validation winner is not an independent performance estimate.”
 
 ## Architecture to explain
 
@@ -94,11 +94,15 @@ Adding Gaussian noise to encoded categories can create invalid responses, and ge
 
 ### “What does the current test result prove?”
 
-“The 17 tests cover the synthetic model pipeline, label and feature validation, duplicates, missing values, model persistence and inference, and FastAPI request and error behavior. The synthetic demo also runs spreadsheet loading through prediction using temporary test-only files, and CI smoke-tests the container using a clearly synthetic artifact. These verify software behavior, not clinical validity, fairness, external generalization, or real prediction performance.”
+“The 18 tests cover the synthetic model pipeline, label and feature validation, duplicates, missing values, model persistence and inference, FastAPI request and error behavior, and data-free API metrics. The synthetic demo also runs spreadsheet loading through prediction using temporary test-only files, and CI smoke-tests the container using a clearly synthetic artifact. These verify software behavior, not clinical validity, fairness, external generalization, or real prediction performance.”
 
 ### “What would you do next?”
 
 “First obtain approval for the construct, consent, reference process, and label-review protocol. Then create protected labels, audit class balance and duplicate participants, define an independent evaluation design, and only then train and report results. Before deployment, I would also build and run the container with a reviewed artifact, evaluate access controls and monitoring, and keep the service out of real screening until domain approval.”
+
+### “What does the API metrics endpoint measure?”
+
+“\x60GET /metrics\x60 exposes aggregate request and prediction counts, 4xx/5xx counts, and cumulative latency, without labels, identifiers, or feature values. The counters are process-local and reset on restart; they are not a multi-worker or durable monitoring system. I would restrict endpoint access and connect a shared metrics backend before production use.”
 
 ## Evidence to point to
 
@@ -111,4 +115,3 @@ Adding Gaussian noise to encoded categories can create invalid responses, and ge
 - [API behavior tests](../tests/test_api.py)
 - [Clearly marked synthetic demo](../examples/synthetic_demo.py)
 - [Labeling prerequisites](../LABELING_GUIDELINES.md)
-

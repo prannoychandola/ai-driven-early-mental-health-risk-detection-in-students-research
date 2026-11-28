@@ -73,17 +73,44 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.status_code, 404)
         self.assertEqual(response.json()["error"]["code"], "not_found")
 
+    async def test_metrics_report_aggregate_counts_and_latency_without_payload_values(self):
+        await self.client.get("/health")
+        await self.client.post(
+            "/predict", json={"features": {"age": 22, "sleep_pattern": "regular"}}
+        )
+        rejected = await self.client.post(
+            "/predict", json={"features": {"unexpected": "private-sentinel"}}
+        )
+        self.assertEqual(rejected.status_code, 422)
+
+        response = await self.client.get("/metrics")
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.headers["content-type"].startswith("text/plain"))
+        self.assertIn("api_requests_total 3", response.text)
+        self.assertIn("api_request_errors_total 1", response.text)
+        self.assertIn("prediction_requests_total 2", response.text)
+        self.assertIn("prediction_errors_total 1", response.text)
+        self.assertIn("api_request_duration_seconds_count 3", response.text)
+        self.assertIn("prediction_duration_seconds_count 2", response.text)
+        self.assertNotIn("private-sentinel", response.text)
+
     def test_application_logs_are_json_and_do_not_capture_request_values(self):
         self.assertIsInstance(LOGGER.handlers[0].formatter, JsonLogFormatter)
         record = logging.LogRecord(
             "mental_health.api", logging.INFO, "app.py", 1, "Prediction completed", (), None
         )
         record.model = "synthetic-test-model"
+        record.method = "POST"
+        record.route = "/predict"
+        record.status_code = 200
+        record.latency_ms = 1.25
         rendered = LOGGER.handlers[0].formatter.format(record)
-        self.assertEqual(json.loads(rendered)["model"], "synthetic-test-model")
+        event = json.loads(rendered)
+        self.assertEqual(event["model"], "synthetic-test-model")
+        self.assertEqual(event["route"], "/predict")
+        self.assertEqual(event["latency_ms"], 1.25)
         self.assertNotIn("private-sentinel", rendered)
 
 
 if __name__ == "__main__":
     unittest.main()
-

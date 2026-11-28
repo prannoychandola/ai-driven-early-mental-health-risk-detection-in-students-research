@@ -8,11 +8,13 @@ import logging
 import json
 import os
 from pathlib import Path
+from threading import Lock
+from time import perf_counter
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, PlainTextResponse
 from pydantic import BaseModel, ConfigDict
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
@@ -32,8 +34,9 @@ class JsonLogFormatter(logging.Formatter):
             "logger": record.name,
             "message": record.getMessage(),
         }
-        if hasattr(record, "model"):
-            event["model"] = record.model
+        for field in ("model", "method", "route", "status_code", "latency_ms"):
+            if hasattr(record, field):
+                event[field] = getattr(record, field)
         return json.dumps(event, ensure_ascii=False)
 
 
@@ -80,6 +83,74 @@ def create_app(
         version="1.0.0",
         lifespan=lifespan,
     )
+
+    metrics_lock = Lock()
+    metrics = {
+        "api_requests_total": 0,
+        "api_request_errors_total": 0,
+        "api_request_duration_seconds_count": 0,
+        "api_request_duration_seconds_sum": 0.0,
+        "prediction_requests_total": 0,
+        "prediction_errors_total": 0,
+        "prediction_duration_seconds_count": 0,
+        "prediction_duration_seconds_sum": 0.0,
+    }
+
+    @application.middleware("http")
+    async def observe_request(request: Request, call_next):
+        started = perf_counter()
+        status_code = 500
+        try:
+            response = await call_next(request)
+            status_code = response.status_code
+            return response
+        finally:
+            duration = max(0.0, perf_counter() - started)
+            safe_paths = {"/health", "/predict", "/metrics", "/docs", "/openapi.json"}
+            route = request.url.path if request.url.path in safe_paths else "unmatched"
+            is_prediction = request.method == "POST" and route == "/predict"
+            with metrics_lock:
+                metrics["api_requests_total"] += 1
+                metrics["api_request_errors_total"] += int(status_code >= 400)
+                metrics["api_request_duration_seconds_count"] += 1
+                metrics["api_request_duration_seconds_sum"] += duration
+                if is_prediction:
+                    metrics["prediction_requests_total"] += 1
+                    metrics["prediction_errors_total"] += int(status_code >= 400)
+                    metrics["prediction_duration_seconds_count"] += 1
+                    metrics["prediction_duration_seconds_sum"] += duration
+            LOGGER.info(
+                "HTTP request completed",
+                extra={
+                    "method": request.method,
+                    "route": route,
+                    "status_code": status_code,
+                    "latency_ms": round(duration * 1000, 3),
+                },
+            )
+
+    @application.get("/metrics", include_in_schema=False)
+    async def metrics_endpoint() -> PlainTextResponse:
+        with metrics_lock:
+            snapshot = metrics.copy()
+        metric_help = {
+            "api_requests_total": "HTTP requests handled by this process.",
+            "api_request_errors_total": "HTTP requests completed with a 4xx or 5xx status.",
+            "prediction_requests_total": "Prediction endpoint requests handled by this process.",
+            "prediction_errors_total": "Prediction endpoint requests completed with a 4xx or 5xx status.",
+        }
+        lines = []
+        for name, description in metric_help.items():
+            lines.extend((f"# HELP {name} {description}", f"# TYPE {name} counter", f"{name} {snapshot[name]}"))
+        for prefix in ("api_request", "prediction"):
+            lines.extend(
+                (
+                    f"# TYPE {prefix}_duration_seconds summary",
+                    f"{prefix}_duration_seconds_count {snapshot[f'{prefix}_duration_seconds_count']}",
+                    f"{prefix}_duration_seconds_sum {snapshot[f'{prefix}_duration_seconds_sum']:.9f}",
+                )
+            )
+        return PlainTextResponse("\n".join(lines) + "\n", media_type="text/plain; version=0.0.4")
 
     @application.exception_handler(RequestValidationError)
     async def validation_error_handler(request: Request, exc: RequestValidationError):
@@ -140,4 +211,3 @@ app = create_app(
     os.environ.get("MODEL_PATH", DEFAULT_MODEL_PATH),
     allow_test_only_artifact=os.environ.get("ALLOW_TEST_ONLY_ARTIFACT", "").lower() == "true",
 )
-
