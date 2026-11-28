@@ -22,10 +22,28 @@ jobs:
       - run: python -m ruff check app.py src tests examples
       - run: python -m pytest -q
       - run: python -m src.train_model --help
-      - name: Run and verify the synthetic-only end-to-end demo
+      - name: Verify synthetic-only demo and summarize test metrics
         run: |
           python -m examples.synthetic_demo > "$RUNNER_TEMP/synthetic-demo.json"
-          python -c 'import json, os, pathlib; report=json.loads(pathlib.Path(os.environ["RUNNER_TEMP"], "synthetic-demo.json").read_text()); assert report["data_provenance"] == "synthetic_test_only"; assert "SYNTHETIC SOFTWARE DEMO ONLY" in report["notice"]; assert report["duplicate_predictor_rows_removed"] == 1; print("Synthetic-only demo completed; metrics omitted from CI logs.")'
+          python - <<'PY'
+          import json
+          import math
+          import os
+          from pathlib import Path
+
+          report = json.loads(Path(os.environ["RUNNER_TEMP"], "synthetic-demo.json").read_text())
+          assert report["data_provenance"] == "synthetic_test_only"
+          assert "SYNTHETIC SOFTWARE DEMO ONLY" in report["notice"]
+          assert report["duplicate_predictor_rows_removed"] == 1
+          metrics = report["synthetic_cross_validation_metrics"]
+          assert all(math.isfinite(item["mean"]) and math.isfinite(item["std"]) for item in metrics.values())
+          summary = {
+              name: {"mean": round(item["mean"], 4), "std": round(item["std"], 4)}
+              for name, item in metrics.items()
+          }
+          print(report["notice"])
+          print(json.dumps({"selected_model": report["selected_model"], "synthetic_test_metrics": summary}, sort_keys=True))
+          PY
 
   container-build:
     runs-on: ubuntu-latest
