@@ -4,6 +4,8 @@ This repository is being rebuilt as a reproducible, leakage-aware classification
 
 The survey workbook that was previously tracked here contained sensitive responses and identifying fields. It has been removed from the current repository and rewritten Git history. The `data/` directory is ignored to reduce the risk of accidentally re-adding private survey data. The training and test fixtures use artificial data only.
 
+Legacy feature-importance, confusion-matrix, and predicted-risk figures were also removed because no approved target or reviewed labels exist to support them as project results.
+
 ## Current status
 
 - ✅ Explicit target selection and a required approved label-schema file; no target is inferred from column position.
@@ -135,4 +137,5 @@ Fixtures are deterministic artificial examples. They verify label/schema validat
 **30 seconds:** “I found that the original script leaked preprocessing across folds and did not have a valid target. I replaced it with a pipeline that fits schema checks and preprocessing inside stratified CV, compares common baselines, persists the whole fitted pipeline, and serves predictions through a validated API. I have not claimed mental-health accuracy because the source survey has no approved labels.”
 
 **Key trade-off:** I omitted synthetic augmentation rather than perturbing categorical survey answers or fabricating labels. The next scientific decision is a validated target and consented annotation protocol, not a more complex estimator. See the [interview guide](docs/INTERVIEW_GUIDE.md) for a two-minute walkthrough, architecture, technical trade-offs, and follow-up questions.
+
 
