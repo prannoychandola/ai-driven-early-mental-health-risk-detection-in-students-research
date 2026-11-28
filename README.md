@@ -117,7 +117,7 @@ docker build -t student-survey-model .
 docker run --rm -p 8000:8000 student-survey-model
 ```
 
-The image excludes the workbook, tests, reports, and screenshots. It includes the model artifact, which may itself encode information about training data; review it before sharing or deploying the image. The service is a research demonstration and is not approved for real student screening. CI runs the image with an explicitly test-only synthetic artifact to verify container startup and both API routes; that artifact is not committed or deployed.
+The image excludes the workbook, tests, reports, and screenshots. It includes the model artifact, which may itself encode information about training data; review it before sharing or deploying the image. The service is a research demonstration and is not approved for real student screening. CI runs the image with an explicitly test-only synthetic artifact to verify container startup, health, prediction, and aggregate metrics routes; that artifact is not committed or deployed.
 
 ## Tests
 

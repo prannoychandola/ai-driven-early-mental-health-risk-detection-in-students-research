@@ -58,5 +58,5 @@ jobs:
           python -c 'import json, os, pathlib; assert json.loads(pathlib.Path(os.environ["RUNNER_TEMP"], "health.json").read_text())["status"] == "ready"'
           curl --fail --silent -X POST http://127.0.0.1:8000/predict -H 'Content-Type: application/json' -d '{"features":{"age":21,"engagement_score":0.25,"study_routine":"steady"}}' > "$RUNNER_TEMP/prediction.json"
           python -c 'import json, os, pathlib; result=json.loads(pathlib.Path(os.environ["RUNNER_TEMP"], "prediction.json").read_text()); assert result["prediction"] in {"demo_class_0", "demo_class_1"}; print("Container health and synthetic prediction routes passed.")'
-
-
+          curl --fail --silent http://127.0.0.1:8000/metrics > "$RUNNER_TEMP/metrics.txt"
+          python -c 'import os, pathlib; metrics=pathlib.Path(os.environ["RUNNER_TEMP"], "metrics.txt").read_text(); assert "prediction_requests_total 1\n" in metrics; assert "prediction_errors_total 0\n" in metrics; print("Container aggregate metrics route passed.")'
