@@ -199,3 +199,38 @@ The [recorded benchmark](benchmarks/synthetic-threshold-study.json) includes per
 | F2 | 0.4067 | 0.4021 | 0.5677 |
 
 Expanded model selection improved mean AP descriptively, but not on every seed. Threshold tuning improved mean recall by 30.17 percentage points and F2 by 16.10 points versus the original strategy, at the cost of substantially lower precision; F1 did not improve. AP and ROC-AUC do not change merely by changing a threshold. The report includes dispersion and per-seed conditional confidence intervals; it is **not** evidence of clinical effectiveness, a validated screening threshold, or a guarantee of improvement on actual student data. A real model still requires consented data, explicit validated labels, independent external validation, and domain-approved decision criteria.
+
+### Synthetic calibration, prediction sets and robustness audit
+
+```bash
+python -m examples.calibration_robustness --output-dir reports/calibration-robustness
+```
+
+Five additional fixed synthetic seeds (606, 707, 808, 909, 1010) use disjoint 360-row model-development, 90-row conformal-calibration, and 150-row holdout partitions. Base model selection compares the eight earlier strategies using five development folds and mean average precision. For the chosen base, raw probability, sigmoid and isotonic alternatives are compared using development out-of-fold log loss. Each outer calibration fold fits its own inner three-fold calibration of the complete estimator (including preprocessing and any sampler); the selected model is refit on development rows only. Base selection and calibration selection share the development set, so the development scores themselves are not independent estimates. A separate conformal partition is touched only after model and F2 threshold selection. The holdout is never used to select the model, calibrator or decision threshold.
+
+The [benchmark summary](benchmarks/calibration-robustness/summary.json) and per-seed files record Brier score, log loss, fixed 10-bin expected calibration error (ECE), AP, ROC-AUC, tuned operating points, reliability bins, and set coverage/size overall and by class. Clean holdout means:
+
+| Probability/operating-point metric | Raw selected base | Development-selected calibration |
+|---|---:|---:|
+| Log loss (lower better) | 0.2505 | 0.2426 |
+| Brier score (lower better) | 0.0666 | 0.0668 |
+| ECE (lower descriptive estimate) | 0.0455 | 0.0395 |
+| Average precision | 0.5789 | 0.5605 |
+| ROC-AUC | 0.8232 | 0.8219 |
+| Precision at development F2 threshold | 0.4637 | 0.4970 |
+| Recall at development F2 threshold | 0.5900 | 0.5525 |
+| F2 | 0.5420 | 0.5248 |
+
+Calibration modestly improved mean clean log loss, but did not improve every metric. The selected calibrator was sigmoid on three seeds, isotonic on one and raw on one. The 10-bin ECE is a small-sample descriptive estimate, not a reliability guarantee.
+
+Split-conformal sets use score `1 - predicted probability of the true label` and the finite-sample corrected 90% order statistic, separately for marginal and class-conditional thresholds. If a class has too few calibration observations to attain the requested rank, the bounded-score fallback includes that class conservatively. The audit preserves empty and two-label sets; it never forces a decision. A prediction set is not a clinically validated uncertainty estimate.
+
+| Clean holdout coverage (mean across 5 seeds) | Marginal sets | Class-conditional sets |
+|---|---:|---:|
+| Overall empirical coverage | 91.20% | 90.93% |
+| Positive-class empirical coverage | 34.42% | 85.92% |
+| Both-label fraction | 1.73% | 53.47% |
+
+Aggregate coverage can conceal poor minority-class coverage. Class-conditional sets improve empirical positive-class coverage here at substantial cost in decisiveness; 90% is a nominal target, not an observed class-specific guarantee. The experiment also applies fixed Gaussian noise at half of each development feature's standard deviation and a fixed half-SD shift to the first two features. The selected model, threshold, and calibration/conformal quantiles are never updated using these stress cases. For example, Gaussian noise reduced mean selected AP from 0.5605 to 0.4848 and class-conditional overall coverage from 90.93% to 85.87%. The threshold grid is a descriptive sensitivity analysis only; it is **not** used to select another threshold. Conformal guarantees require appropriate exchangeability assumptions; synthetic data and feature perturbation do not establish them for real populations.
+
+All results are from artificial numeric data. No model, screening threshold, treatment guidance, or clinical coverage claim is validated for actual students.

@@ -1,0 +1,392 @@
+{
+  "notice": "SYNTHETIC SOFTWARE EXPERIMENT ONLY; not student data or clinical evidence.",
+  "versions": {
+    "numpy": "2.3.5",
+    "scikit_learn": "1.8.0",
+    "imbalanced_learn": "0.14.2"
+  },
+  "design": {
+    "seeds": [
+      606,
+      707,
+      808,
+      909,
+      1010
+    ],
+    "partition_sizes": [
+      360,
+      90,
+      150
+    ],
+    "base_selection": "Development mean fold AP, 5 stratified folds.",
+    "calibration_selection": "Minimum development OOF log loss; calibration fitted inside each outer fold via 3-fold inner CV.",
+    "threshold_selection": "Development OOF F2; NOT holdout threshold sweep.",
+    "prediction_sets": "Separate 90-example conformal calibration partition; finite-sample corrected order statistic.",
+    "alpha": 0.1,
+    "stress": "Fixed perturbations using development feature SD; no refitting or retuning.",
+    "limitations": "Descriptive synthetic results, small class counts, calibration ECE bin sensitivity, exchangeability not established under shift; coverage is not a clinical guarantee."
+  },
+  "summary": {
+    "clean": {
+      "raw_probability_metrics": {
+        "brier": {
+          "mean": 0.06658079558431437,
+          "std": 0.013967385113400574
+        },
+        "log_loss": {
+          "mean": 0.2505211669255512,
+          "std": 0.044481899223434686
+        },
+        "ece": {
+          "mean": 0.045530301195314773,
+          "std": 0.014908941101854466
+        },
+        "average_precision": {
+          "mean": 0.5788597841528226,
+          "std": 0.13335698019962414
+        },
+        "roc_auc": {
+          "mean": 0.8232206099133961,
+          "std": 0.048514206480145365
+        }
+      },
+      "selected_probability_metrics": {
+        "brier": {
+          "mean": 0.06676891773654625,
+          "std": 0.013596632528888155
+        },
+        "log_loss": {
+          "mean": 0.24264347663920974,
+          "std": 0.0429902517484582
+        },
+        "ece": {
+          "mean": 0.03952130037902431,
+          "std": 0.010476505085164975
+        },
+        "average_precision": {
+          "mean": 0.5604711079691608,
+          "std": 0.1524822846268274
+        },
+        "roc_auc": {
+          "mean": 0.8218679979730975,
+          "std": 0.050198704148332406
+        }
+      },
+      "raw_tuned_operating_point": {
+        "precision": {
+          "mean": 0.46365501165501166,
+          "std": 0.22486274995624705
+        },
+        "recall": {
+          "mean": 0.59,
+          "std": 0.048634121538049566
+        },
+        "f2": {
+          "mean": 0.5419838105593814,
+          "std": 0.06389442294079724
+        }
+      },
+      "selected_tuned_operating_point": {
+        "precision": {
+          "mean": 0.49703060011883543,
+          "std": 0.2129279212448366
+        },
+        "recall": {
+          "mean": 0.5525,
+          "std": 0.08323327326122514
+        },
+        "f2": {
+          "mean": 0.5247772876664937,
+          "std": 0.07717737918746369
+        }
+      },
+      "marginal_sets": {
+        "coverage": {
+          "mean": 0.9119999999999999,
+          "std": 0.02543837870445187
+        },
+        "mean_set_size": {
+          "mean": 1.0013333333333334,
+          "std": 0.04759084879353267
+        },
+        "singleton_fraction": {
+          "mean": 0.9666666666666666,
+          "std": 0.0339934634239519
+        },
+        "both_fraction": {
+          "mean": 0.017333333333333333,
+          "std": 0.034666666666666665
+        },
+        "positive_coverage": {
+          "mean": 0.3441666666666666,
+          "std": 0.11488520840870295
+        }
+      },
+      "class_conditional_sets": {
+        "coverage": {
+          "mean": 0.9093333333333333,
+          "std": 0.05650565360111222
+        },
+        "mean_set_size": {
+          "mean": 1.5266666666666666,
+          "std": 0.3478185989532155
+        },
+        "singleton_fraction": {
+          "mean": 0.4573333333333334,
+          "std": 0.322286277158126
+        },
+        "both_fraction": {
+          "mean": 0.5346666666666666,
+          "std": 0.33491358752835204
+        },
+        "positive_coverage": {
+          "mean": 0.8591666666666666,
+          "std": 0.1598697386415995
+        }
+      }
+    },
+    "noise_0_5sd": {
+      "raw_probability_metrics": {
+        "brier": {
+          "mean": 0.0783236341311637,
+          "std": 0.015254479330735505
+        },
+        "log_loss": {
+          "mean": 0.2813303819906703,
+          "std": 0.04611817151001722
+        },
+        "ece": {
+          "mean": 0.05467218612154291,
+          "std": 0.022562059718538627
+        },
+        "average_precision": {
+          "mean": 0.4959901244888515,
+          "std": 0.1285093803928794
+        },
+        "roc_auc": {
+          "mean": 0.7880971991892389,
+          "std": 0.06351246401124064
+        }
+      },
+      "selected_probability_metrics": {
+        "brier": {
+          "mean": 0.0819317623630344,
+          "std": 0.019031466832879228
+        },
+        "log_loss": {
+          "mean": 0.2844478621098643,
+          "std": 0.05141039174280277
+        },
+        "ece": {
+          "mean": 0.05656804577203543,
+          "std": 0.022449415653792062
+        },
+        "average_precision": {
+          "mean": 0.4848390698174486,
+          "std": 0.1422719568313244
+        },
+        "roc_auc": {
+          "mean": 0.7892632439653584,
+          "std": 0.06260965782412414
+        }
+      },
+      "raw_tuned_operating_point": {
+        "precision": {
+          "mean": 0.2998000377287304,
+          "std": 0.11992031747837209
+        },
+        "recall": {
+          "mean": 0.5650000000000001,
+          "std": 0.05385164807134503
+        },
+        "f2": {
+          "mean": 0.4699236841333544,
+          "std": 0.07944783387701213
+        }
+      },
+      "selected_tuned_operating_point": {
+        "precision": {
+          "mean": 0.3209774436090226,
+          "std": 0.11507601697510107
+        },
+        "recall": {
+          "mean": 0.5275000000000001,
+          "std": 0.10136567466356645
+        },
+        "f2": {
+          "mean": 0.45726794646617164,
+          "std": 0.09166023218548829
+        }
+      },
+      "marginal_sets": {
+        "coverage": {
+          "mean": 0.8946666666666667,
+          "std": 0.043492017147466915
+        },
+        "mean_set_size": {
+          "mean": 1.0026666666666668,
+          "std": 0.06147809004479201
+        },
+        "singleton_fraction": {
+          "mean": 0.9573333333333334,
+          "std": 0.044342104395509035
+        },
+        "both_fraction": {
+          "mean": 0.022666666666666665,
+          "std": 0.04533333333333333
+        },
+        "positive_coverage": {
+          "mean": 0.37,
+          "std": 0.13425204322881312
+        }
+      },
+      "class_conditional_sets": {
+        "coverage": {
+          "mean": 0.8586666666666666,
+          "std": 0.052561075585138756
+        },
+        "mean_set_size": {
+          "mean": 1.5426666666666669,
+          "std": 0.3061328687569065
+        },
+        "singleton_fraction": {
+          "mean": 0.45200000000000007,
+          "std": 0.296480091143477
+        },
+        "both_fraction": {
+          "mean": 0.5453333333333333,
+          "std": 0.3012979330238501
+        },
+        "positive_coverage": {
+          "mean": 0.8608333333333335,
+          "std": 0.21787483664811877
+        }
+      }
+    },
+    "first_two_shift_0_5sd": {
+      "raw_probability_metrics": {
+        "brier": {
+          "mean": 0.06889163577806878,
+          "std": 0.013797749903020008
+        },
+        "log_loss": {
+          "mean": 0.2556957571231115,
+          "std": 0.04239291848983123
+        },
+        "ece": {
+          "mean": 0.052284436801410705,
+          "std": 0.019042050778424174
+        },
+        "average_precision": {
+          "mean": 0.5682610765482599,
+          "std": 0.14534814066710966
+        },
+        "roc_auc": {
+          "mean": 0.8263098396904368,
+          "std": 0.04939372073405329
+        }
+      },
+      "selected_probability_metrics": {
+        "brier": {
+          "mean": 0.06981724701691996,
+          "std": 0.014507261052543673
+        },
+        "log_loss": {
+          "mean": 0.24865715423395676,
+          "std": 0.042033632529498224
+        },
+        "ece": {
+          "mean": 0.040859382724318404,
+          "std": 0.013028763275740176
+        },
+        "average_precision": {
+          "mean": 0.5477403996646524,
+          "std": 0.16868309966268005
+        },
+        "roc_auc": {
+          "mean": 0.823791182974019,
+          "std": 0.05186275365927581
+        }
+      },
+      "raw_tuned_operating_point": {
+        "precision": {
+          "mean": 0.49970588235294117,
+          "std": 0.25952511862482947
+        },
+        "recall": {
+          "mean": 0.6025,
+          "std": 0.045689167206242665
+        },
+        "f2": {
+          "mean": 0.553189911849403,
+          "std": 0.042911041280809276
+        }
+      },
+      "selected_tuned_operating_point": {
+        "precision": {
+          "mean": 0.5372368421052631,
+          "std": 0.24038130489942922
+        },
+        "recall": {
+          "mean": 0.5783333333333334,
+          "std": 0.05460718308468624
+        },
+        "f2": {
+          "mean": 0.5510397689692594,
+          "std": 0.04622815199752555
+        }
+      },
+      "marginal_sets": {
+        "coverage": {
+          "mean": 0.9106666666666667,
+          "std": 0.024073960113690385
+        },
+        "mean_set_size": {
+          "mean": 1.008,
+          "std": 0.0542258650871007
+        },
+        "singleton_fraction": {
+          "mean": 0.9653333333333333,
+          "std": 0.04245782220824176
+        },
+        "both_fraction": {
+          "mean": 0.021333333333333336,
+          "std": 0.04266666666666667
+        },
+        "positive_coverage": {
+          "mean": 0.33166666666666667,
+          "std": 0.10719271326810316
+        }
+      },
+      "class_conditional_sets": {
+        "coverage": {
+          "mean": 0.9173333333333333,
+          "std": 0.047814456205442925
+        },
+        "mean_set_size": {
+          "mean": 1.5399999999999998,
+          "std": 0.33014474939873806
+        },
+        "singleton_fraction": {
+          "mean": 0.45199999999999996,
+          "std": 0.3166884203054408
+        },
+        "both_fraction": {
+          "mean": 0.544,
+          "std": 0.32338762430797435
+        },
+        "positive_coverage": {
+          "mean": 0.8724999999999999,
+          "std": 0.162694328249157
+        }
+      }
+    }
+  },
+  "run_files": [
+    "seed-606.json",
+    "seed-707.json",
+    "seed-808.json",
+    "seed-909.json",
+    "seed-1010.json"
+  ]
+}
