@@ -20,6 +20,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.types import ASGIApp, Scope, Receive, Send
 
 from src.inference import load_artifact, predict
+from src.releases import active_artifact
 
 LOGGER = logging.getLogger("mental_health.api")
 DEFAULT_MODEL_PATH = Path(__file__).resolve().parent / "artifacts" / "model.joblib"
@@ -102,6 +103,7 @@ def create_app(
     model_path: str | Path = DEFAULT_MODEL_PATH,
     allow_test_only_artifact: bool = False,
     max_concurrent_predictions: int = 4,
+    release_dir: str | Path | None = None,
 ) -> FastAPI:
     if max_concurrent_predictions < 1:
         raise ValueError("max_concurrent_predictions must be positive.")
@@ -110,8 +112,10 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(application: FastAPI):
+        release_version, resolved_path = active_artifact(Path(release_dir)) if release_dir else (None, artifact_path)
+        application.state.release_version = release_version
         application.state.artifact = load_artifact(
-            artifact_path, allow_test_only=allow_test_only_artifact
+            resolved_path, allow_test_only=allow_test_only_artifact
         )
         LOGGER.info("Trusted model artifact loaded", extra={"model": application.state.artifact["model_name"]})
         yield
@@ -237,7 +241,10 @@ def create_app(
     @application.get("/health")
     async def health() -> dict[str, str]:
         ready = getattr(application.state, "artifact", None) is not None
-        return {"status": "ready" if ready else "not_ready"}
+        result = {"status": "ready" if ready else "not_ready"}
+        if ready and getattr(application.state, "release_version", None):
+            result["release_version"] = application.state.release_version
+        return result
 
     @application.post("/predict", response_model=PredictionResponse)
     def prediction(payload: PredictionRequest) -> dict[str, Any]:
@@ -265,4 +272,5 @@ def create_app(
 app = create_app(
     os.environ.get("MODEL_PATH", DEFAULT_MODEL_PATH),
     allow_test_only_artifact=os.environ.get("ALLOW_TEST_ONLY_ARTIFACT", "").lower() == "true",
+    release_dir=os.environ.get("MODEL_RELEASE_DIR"),
 )

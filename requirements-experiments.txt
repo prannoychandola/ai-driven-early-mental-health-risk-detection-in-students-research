@@ -1,0 +1,3 @@
+# Optional synthetic-only evaluation lab; install alongside requirements-dev.txt.
+imbalanced-learn==0.14.2
+sklearn-compat==0.1.7

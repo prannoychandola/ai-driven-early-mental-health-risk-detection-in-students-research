@@ -13,6 +13,7 @@ from httpx import ASGITransport, AsyncClient
 
 from app import JsonLogFormatter, LOGGER, create_app
 from src.train_model import train
+from src.releases import stage, activate, rollback, active_artifact
 from tests.test_modeling import synthetic_features, synthetic_frame, synthetic_label_schema
 
 
@@ -109,6 +110,29 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
                         release.set()
                         completed = await task
                     self.assertEqual(completed.status_code, 200)
+
+    async def test_release_staging_activation_rollback_and_integrity(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            stage(root, "v1", self.artifact, allow_test_only=True)
+            stage(root, "v2", self.artifact, allow_test_only=True)
+            with self.assertRaisesRegex(ValueError, "already exists"):
+                stage(root, "v1", self.artifact, allow_test_only=True)
+            with self.assertRaisesRegex(ValueError, "test-only"):
+                activate(root, "v1")
+            activate(root, "v1", allow_test_only=True)
+            activate(root, "v2", allow_test_only=True)
+            self.assertEqual(active_artifact(root)[0], "v2")
+            rollback(root, allow_test_only=True)
+            app = create_app(allow_test_only_artifact=True, release_dir=root)
+            async with app.router.lifespan_context(app):
+                async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+                    self.assertEqual((await client.get("/health")).json()["release_version"], "v1")
+                    self.assertEqual((await client.post("/predict", json={"features":{"age":22}})).status_code,200)
+            (root / "versions" / "v2" / "model.joblib").write_bytes(b"corrupted")
+            with self.assertRaisesRegex(ValueError, "integrity"):
+                activate(root, "v2", allow_test_only=True)
+            self.assertEqual(active_artifact(root)[0], "v1")
 
     async def test_http_errors_use_a_structured_response(self):
         response = await self.client.get("/missing-route")

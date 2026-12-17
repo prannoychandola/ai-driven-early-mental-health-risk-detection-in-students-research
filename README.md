@@ -152,3 +152,28 @@ Identifier and outcome-like feature names are checked across spaces, underscores
 
 **Nested calibration:** For calibrated SVM, the inner calibration estimator wraps the entire schema/preprocessing pipeline, so transformations are fitted inside every inner training fold. Newly trained artifacts accept only features retained by the final fitted selector; discarded identifiers, free responses and outcome-like columns are not part of the inference contract. Existing trusted version-1 artifacts remain loadable, but retrain them before relying on the reduced input contract. No real survey metrics have been changed.
 
+### Synthetic numeric imbalance experiment
+
+Install the optional experimental dependencies, then run a reproducible comparison on artificially generated **numeric-only** data:
+
+```bash
+python -m pip install -r requirements-dev.txt -r requirements-experiments.txt
+python -m examples.imbalance_benchmark --output reports/imbalance-synthetic.json
+```
+
+Five strategies (unweighted, class weights, random oversampling, SMOTE and ADASYN) use identical stratified development folds and a fold-fitted scaler. Resampling is applied to training folds only. Mean development average precision selects one model; only that model is evaluated on the untouched stratified holdout. The output records shapes, class counts, fold metrics and requested oversampling counts. A measured seed-42 run is preserved in [benchmarks/synthetic-imbalance-seed42.json](benchmarks/synthetic-imbalance-seed42.json), with library versions. It selected the unweighted baseline (development average precision 0.5742; selected-model holdout average precision 0.5748). Oversampling did not improve this particular selection metric. These results are deliberately separate from student-model metrics. This is not survey evidence or a justification for augmenting the actual mixed-feature mental-health dataset.
+
+### Local model release and rollback drill
+
+The release registry stores immutable-by-convention versions, checks SHA-256 before loading, validates trusted artifact metadata, and atomically changes a local pointer after validation. For an explicitly synthetic-only demonstration, use the artifacts from `python -m examples.synthetic_demo --output-dir artifacts/synthetic-demo`:
+
+```bash
+python -m src.releases --root artifacts/releases --allow-test-only stage v1 artifacts/synthetic-demo/synthetic-model.joblib
+python -m src.releases --root artifacts/releases --allow-test-only activate v1
+python -m src.releases --root artifacts/releases --allow-test-only stage v2 artifacts/synthetic-demo/synthetic-model.joblib
+python -m src.releases --root artifacts/releases --allow-test-only activate v2
+python -m src.releases --root artifacts/releases --allow-test-only rollback
+python -m src.releases --root artifacts/releases status
+```
+
+Set `MODEL_RELEASE_DIR=artifacts/releases` and, only for synthetic testing, `ALLOW_TEST_ONLY_ARTIFACT=true` when starting the API. Restart the service after activation or rollback; `/health` identifies the actual loaded release. The integration tests check activation, rollback, API startup and rejection of a corrupted candidate without changing the pointer. Use a single release operator and trusted local artifacts. This is a local rollout/rollback drill, not distributed deployment, cryptographic signing, automated canary routing or a production medical service.
