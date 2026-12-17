@@ -15,7 +15,7 @@ class FeatureSchemaSelector(BaseEstimator, TransformerMixin):
     """Remove identifiers and high-cardinality text using each fit fold only."""
 
     IDENTIFIER_PATTERN = re.compile(
-        r"(?:^|[^a-z])(?:email|e-mail|full name|first name|last name|phone|mobile|"
+        r"(?:^|[^a-z])(?:email|e mail|full name|first name|last name|phone|mobile|"
         r"timestamp|time stamp|datetime|date of birth|student id|user id|response id|"
         r"record id|address|identifier)(?:$|[^a-z])",
         re.IGNORECASE,
@@ -25,9 +25,14 @@ class FeatureSchemaSelector(BaseEstimator, TransformerMixin):
         re.IGNORECASE,
     )
 
+    @staticmethod
+    def normalized_name(column: Any) -> str:
+        name = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", str(column))
+        return re.sub(r"[^a-zA-Z0-9]+", " ", name).strip().casefold()
+
     @classmethod
     def is_identifier(cls, column: Any) -> bool:
-        return bool(cls.IDENTIFIER_PATTERN.search(str(column)))
+        return bool(cls.IDENTIFIER_PATTERN.search(cls.normalized_name(column)))
 
     def fit(self, X: pd.DataFrame, y: Any = None) -> "FeatureSchemaSelector":
         if not isinstance(X, pd.DataFrame):
@@ -44,7 +49,7 @@ class FeatureSchemaSelector(BaseEstimator, TransformerMixin):
             if self.is_identifier(column):
                 self.drop_reasons_[str(column)] = "identifier_or_direct_contact_field"
                 continue
-            if self.SENSITIVE_PREDICTOR_PATTERN.search(str(column)):
+            if self.SENSITIVE_PREDICTOR_PATTERN.search(self.normalized_name(column)):
                 self.drop_reasons_[str(column)] = "suspicious_target_or_outcome_name_requires_review"
                 continue
             if y is not None and len(series) == len(y) and series.reset_index(drop=True).equals(

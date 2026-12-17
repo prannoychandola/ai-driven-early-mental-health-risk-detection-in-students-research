@@ -112,8 +112,8 @@ def prepare_data(
     return X, cleaned[target_column].copy()
 
 
-def make_models(random_state: int) -> dict[str, object]:
-    return {
+def make_models(random_state: int, calibration_folds: int = 3) -> dict[str, object]:
+    models = {
         "dummy_majority": DummyClassifier(strategy="prior"),
         "logistic_regression": LogisticRegression(
             max_iter=2000, class_weight="balanced", random_state=random_state
@@ -124,14 +124,14 @@ def make_models(random_state: int) -> dict[str, object]:
         "random_forest": RandomForestClassifier(
             n_estimators=300, class_weight="balanced", random_state=random_state, n_jobs=1
         ),
-        "support_vector_machine": CalibratedClassifierCV(
-            estimator=SVC(class_weight="balanced", random_state=random_state),
-            method="sigmoid",
-            cv=3,
-            ensemble=False,
-        ),
         "gradient_boosting": GradientBoostingClassifier(random_state=random_state),
     }
+    if calibration_folds >= 2:
+        models["support_vector_machine"] = CalibratedClassifierCV(
+            estimator=SVC(class_weight="balanced", random_state=random_state),
+            method="sigmoid", cv=calibration_folds, ensemble=False,
+        )
+    return models
 
 
 def make_pipeline(estimator: object) -> Pipeline:
@@ -169,13 +169,18 @@ def compare_models(
     if random_state < 0:
         raise ValueError("Random seed must be a non-negative integer.")
     counts = y.value_counts(dropna=False)
+    if len(counts) < 2 or y.isna().any():
+        raise ValueError("At least two classes and no missing target labels are required.")
     if int(counts.min()) < folds:
         raise ValueError(
             f"Each target class needs at least {folds} examples for {folds}-fold stratified CV; "
             f"the rarest class has {int(counts.min())}."
         )
     cv = StratifiedKFold(n_splits=folds, shuffle=True, random_state=random_state)
-    models = make_models(random_state)
+    smallest_class = int(counts.min())
+    # The largest outer validation fold can contain ceil(n / folds) examples.
+    minimum_train_class = smallest_class - (smallest_class + folds - 1) // folds
+    models = make_models(random_state, calibration_folds=min(3, minimum_train_class))
     pipelines = {name: make_pipeline(model) for name, model in models.items()}
     results: dict[str, dict] = {}
 
@@ -237,6 +242,11 @@ def train(
         "cross_validation": {"strategy": "StratifiedKFold", "folds": folds, "random_state": random_state},
         "selection_rule": "Highest mean weighted F1 across the same CV folds; accuracy breaks ties.",
         "models": results,
+        "skipped_models": ({} if "support_vector_machine" in results else {
+            "support_vector_machine": "Insufficient examples per class in an outer training fold for calibration."
+        }),
+        "svm_calibration_folds": (pipelines["support_vector_machine"].named_steps["model"].cv
+                                  if "support_vector_machine" in results else None),
         "selected_model": best_name,
         "selected_model_out_of_fold_confusion_matrix": {
             "labels": [str(label) for label in labels],

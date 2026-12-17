@@ -143,3 +143,7 @@ GitHub Actions also runs the pinned Ruff linter with Python correctness and unde
 **30 seconds:** “I found that the original script leaked preprocessing across folds and did not have a valid target. I replaced it with a pipeline that fits schema checks and preprocessing inside stratified CV, compares common baselines, persists the whole fitted pipeline, and serves predictions through a validated API. I have not claimed mental-health accuracy because the source survey has no approved labels.”
 
 **Key trade-off:** I omitted synthetic augmentation rather than perturbing categorical survey answers or fabricating labels. The next scientific decision is a validated target and consented annotation protocol, not a more complex estimator. See the [interview guide](docs/INTERVIEW_GUIDE.md) for a two-minute walkthrough, architecture, technical trade-offs, and follow-up questions.
+
+### Small-sample and identifier safeguards
+
+Identifier and outcome-like feature names are checked across spaces, underscores, hyphens and camelCase. These checks are screening heuristics, not a guarantee of anonymization or leakage detection. Small outer training folds use fewer SVM calibration folds when feasible; when calibration is impossible, that model is explicitly skipped and the report records why. This changes software robustness, not the validity of any clinical claim.

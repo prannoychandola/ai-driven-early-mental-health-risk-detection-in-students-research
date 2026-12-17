@@ -74,6 +74,20 @@ class DataValidationTests(unittest.TestCase):
         )
         self.assertEqual(make_test_label_schema()["approval"]["status"], "test_only")
 
+    def test_identifier_and_target_names_in_common_naming_styles(self):
+        for name in ("student_id", "studentId", "Full-Name", "emailAddress", "date_of_birth"):
+            self.assertTrue(FeatureSchemaSelector.is_identifier(name), name)
+        frame = pd.DataFrame({"age": [18, 19, 20], "predictedRisk": [0, 1, 2], "student_id": [101, 102, 103]})
+        selector = FeatureSchemaSelector().fit(frame)
+        self.assertEqual(selector.selected_features_, ["age"])
+
+    def test_small_class_counts_skip_untrainable_calibration(self):
+        X = pd.DataFrame({"age": [18, 21, 25, 29]})
+        y = pd.Series(["a", "a", "b", "b"])
+        results, _, _, _ = compare_models(X, y, folds=2)
+        self.assertNotIn("support_vector_machine", results)
+        self.assertIn("logistic_regression", results)
+
     def test_requires_explicit_target_and_never_assumes_last_column(self):
         frame = synthetic_frame()
         with self.assertRaisesRegex(ValueError, "explicitly labeled target"):
