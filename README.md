@@ -177,3 +177,25 @@ python -m src.releases --root artifacts/releases status
 ```
 
 Set `MODEL_RELEASE_DIR=artifacts/releases` and, only for synthetic testing, `ALLOW_TEST_ONLY_ARTIFACT=true` when starting the API. Restart the service after activation or rollback; `/health` identifies the actual loaded release. The integration tests check activation, rollback, API startup and rejection of a corrupted candidate without changing the pointer. Use a single release operator and trusted local artifacts. This is a local rollout/rollback drill, not distributed deployment, cryptographic signing, automated canary routing or a production medical service.
+
+### Recall-focused synthetic operating-point benchmark
+
+```bash
+python -m pip install -r requirements-dev.txt -r requirements-experiments.txt
+python -m examples.threshold_benchmark --output reports/threshold-study.json
+```
+
+The benchmark expands the five original imbalance strategies with random forest, balanced random forest and histogram gradient boosting. Each generated dataset contains the same design of 600 numeric synthetic samples (12 features), split into 450 development and 150 untouched holdout rows. For each seed, five identical stratified development folds produce out-of-fold probabilities; the highest mean fold average precision chooses the model. Pooled development out-of-fold predictions select the threshold maximizing F2 (recall-weighted F-score), with deterministic tie handling. No holdout labels are used when selecting either. The original strategy selected on development data at threshold 0.5 and the expanded strategy at both its default and tuned thresholds are evaluated only after selection. Fixed paired, stratified bootstrap intervals for tuned-minus-original differences capture conditional holdout sampling uncertainty, not uncertainty for real student populations.
+
+The [recorded benchmark](benchmarks/synthetic-threshold-study.json) includes per-seed results, model selections, thresholds, confusion matrices, ROC-AUC, average precision, precision, recall, F1 and F2, plus 500 paired bootstrap replicates per seed. The five new synthetic seeds 101, 202, 303, 404, 505 are summarized below (seed 42 was previously benchmarked, so it is reported separately but excluded from these averages):
+
+| Holdout mean across five new synthetic datasets | Original strategies, 0.5 | Expanded models, 0.5 | Expanded, tuned F2 threshold |
+|---|---:|---:|---:|
+| Average precision | 0.5581 | 0.5861 | 0.5861 |
+| ROC-AUC | 0.8484 | 0.8665 | 0.8665 |
+| Precision | 0.7816 | 0.8250 | 0.3924 |
+| Recall | 0.3708 | 0.3708 | 0.6725 |
+| F1 | 0.4829 | 0.4666 | 0.4771 |
+| F2 | 0.4067 | 0.4021 | 0.5677 |
+
+Expanded model selection improved mean AP descriptively, but not on every seed. Threshold tuning improved mean recall by 30.17 percentage points and F2 by 16.10 points versus the original strategy, at the cost of substantially lower precision; F1 did not improve. AP and ROC-AUC do not change merely by changing a threshold. The report includes dispersion and per-seed conditional confidence intervals; it is **not** evidence of clinical effectiveness, a validated screening threshold, or a guarantee of improvement on actual student data. A real model still requires consented data, explicit validated labels, independent external validation, and domain-approved decision criteria.
