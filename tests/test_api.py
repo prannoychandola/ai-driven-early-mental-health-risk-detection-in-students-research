@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import asyncio
 import json
+import threading
+from unittest.mock import patch
 import logging
 import tempfile
 import unittest
@@ -67,6 +70,45 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.status_code, 422)
         self.assertNotIn("private-sentinel", response.text)
         self.assertNotIn("secret-sentinel", response.text)
+
+    async def test_chunked_request_size_and_unknown_field_privacy(self):
+        async def chunks():
+            yield b"x" * 8192
+            yield b"x" * 8193
+        oversized = await self.client.post("/predict", content=chunks(), headers={"Content-Type": "application/json"})
+        self.assertEqual(oversized.status_code, 413)
+        self.assertEqual(oversized.headers["cache-control"], "no-store")
+        for body in ({"features": {"private-key-sentinel": 1}},
+                     {"features": {"age": 22}, "private-key-sentinel": "ignored"}):
+            response = await self.client.post("/predict", json=body)
+            self.assertEqual(response.status_code, 422)
+            self.assertNotIn("private-key-sentinel", response.text)
+
+    async def test_prediction_does_not_block_health_and_sheds_excess_load(self):
+        app = create_app(self.artifact, allow_test_only_artifact=True, max_concurrent_predictions=1)
+        entered, release = threading.Event(), threading.Event()
+
+        def slow_predict(*args):
+            entered.set()
+            if not release.wait(5):
+                raise RuntimeError("test timeout")
+            return {"prediction": "lower", "model": "synthetic", "probabilities": None}
+
+        async with app.router.lifespan_context(app):
+            async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+                with patch("app.predict", side_effect=slow_predict):
+                    task = asyncio.create_task(client.post("/predict", json={"features": {"age": 20}}))
+                    try:
+                        self.assertTrue(await asyncio.to_thread(entered.wait, 2))
+                        health = await asyncio.wait_for(client.get("/health"), 2)
+                        self.assertEqual(health.status_code, 200)
+                        busy = await asyncio.wait_for(client.post("/predict", json={"features":{"age":21}}), 2)
+                        self.assertEqual(busy.status_code, 503)
+                        self.assertEqual(busy.headers["retry-after"], "1")
+                    finally:
+                        release.set()
+                        completed = await task
+                    self.assertEqual(completed.status_code, 200)
 
     async def test_http_errors_use_a_structured_response(self):
         response = await self.client.get("/missing-route")

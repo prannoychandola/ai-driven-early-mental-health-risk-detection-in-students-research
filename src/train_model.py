@@ -134,7 +134,11 @@ def make_models(random_state: int, calibration_folds: int = 3) -> dict[str, obje
     return models
 
 
-def make_pipeline(estimator: object) -> Pipeline:
+def make_pipeline(estimator: object) -> Pipeline | CalibratedClassifierCV:
+    # Calibration has its own validation folds. Fit schema selection and all
+    # preprocessing within each inner training fold, not before calibration.
+    if isinstance(estimator, CalibratedClassifierCV):
+        return clone(estimator).set_params(estimator=make_pipeline(estimator.estimator))
     numeric = Pipeline(
         steps=[("imputer", SimpleImputer(strategy="median")), ("scaler", StandardScaler())]
     )
@@ -163,7 +167,7 @@ def make_pipeline(estimator: object) -> Pipeline:
 
 def compare_models(
     X: pd.DataFrame, y: pd.Series, folds: int = 5, random_state: int = 42
-) -> tuple[dict[str, dict], str, dict[str, Pipeline], StratifiedKFold]:
+) -> tuple[dict[str, dict], str, dict[str, Pipeline | CalibratedClassifierCV], StratifiedKFold]:
     if folds < 2:
         raise ValueError("At least two cross-validation folds are required.")
     if random_state < 0:
@@ -245,7 +249,7 @@ def train(
         "skipped_models": ({} if "support_vector_machine" in results else {
             "support_vector_machine": "Insufficient examples per class in an outer training fold for calibration."
         }),
-        "svm_calibration_folds": (pipelines["support_vector_machine"].named_steps["model"].cv
+        "svm_calibration_folds": (pipelines["support_vector_machine"].cv
                                   if "support_vector_machine" in results else None),
         "selected_model": best_name,
         "selected_model_out_of_fold_confusion_matrix": {
@@ -264,7 +268,11 @@ def train(
     }
 
     final_pipeline = pipelines[best_name].fit(X, y)
-    fitted_selector = final_pipeline.named_steps["feature_schema"]
+    # ensemble=False calibrates via inner out-of-fold predictions, then refits
+    # one underlying pipeline on all training rows.
+    fitted_predictor = (final_pipeline.calibrated_classifiers_[0].estimator
+                        if isinstance(final_pipeline, CalibratedClassifierCV) else final_pipeline)
+    fitted_selector = fitted_predictor.named_steps["feature_schema"]
     report["final_fit_schema"] = {
         "included_features": [str(column) for column in fitted_selector.selected_features_],
         "excluded_feature_count": len(fitted_selector.drop_reasons_),
@@ -272,7 +280,7 @@ def train(
     }
     classes = [
         item.item() if hasattr(item, "item") else item
-        for item in final_pipeline.named_steps["model"].classes_
+        for item in final_pipeline.classes_
     ]
     artifact = {
         "artifact_version": 1,
@@ -280,8 +288,8 @@ def train(
         "model_name": best_name,
         "target_column": target_column,
         "label_schema": validated_label_schema,
-        "feature_columns": list(X.columns),
-        "numeric_features": list(X.select_dtypes(include=np.number).columns),
+        "feature_columns": list(fitted_selector.selected_features_),
+        "numeric_features": list(X.loc[:, fitted_selector.selected_features_].select_dtypes(include=np.number).columns),
         "classes": classes,
         "validation_summary": report["cross_validation"],
     }

@@ -147,3 +147,8 @@ GitHub Actions also runs the pinned Ruff linter with Python correctness and unde
 ### Small-sample and identifier safeguards
 
 Identifier and outcome-like feature names are checked across spaces, underscores, hyphens and camelCase. These checks are screening heuristics, not a guarantee of anonymization or leakage detection. Small outer training folds use fewer SVM calibration folds when feasible; when calibration is impossible, that model is explicitly skipped and the report records why. This changes software robustness, not the validity of any clinical claim.
+
+**Inference service safeguards:** Prediction bodies are limited to 16 KB even when streamed; responses are marked no-store and validation does not reflect unexpected input field names. Scikit-learn inference runs in worker threads rather than on the event loop, with a per-process concurrency limit (four by default) and a retryable HTTP 503 when all prediction slots are occupied. This is a local research service—not a clinically validated or internet-hardened product. Use only trusted artifacts; class metadata is checked against the fitted estimator.
+
+**Nested calibration:** For calibrated SVM, the inner calibration estimator wraps the entire schema/preprocessing pipeline, so transformations are fitted inside every inner training fold. Newly trained artifacts accept only features retained by the final fitted selector; discarded identifiers, free responses and outcome-like columns are not part of the inference contract. Existing trusted version-1 artifacts remain loadable, but retrain them before relying on the reduced input contract. No real survey metrics have been changed.
+

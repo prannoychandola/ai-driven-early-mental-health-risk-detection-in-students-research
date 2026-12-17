@@ -8,7 +8,7 @@ import logging
 import json
 import os
 from pathlib import Path
-from threading import Lock
+from threading import BoundedSemaphore, Lock
 from time import perf_counter
 from typing import Any
 
@@ -17,6 +17,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, PlainTextResponse
 from pydantic import BaseModel, ConfigDict
 from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.types import ASGIApp, Scope, Receive, Send
 
 from src.inference import load_artifact, predict
 
@@ -48,6 +49,44 @@ if not LOGGER.handlers:
     LOGGER.propagate = False
 
 
+class PredictionBodyLimit:
+    """Limit actual ASGI body bytes, including chunked requests without a length header."""
+
+    def __init__(self, app: ASGIApp, limit: int = 16 * 1024):
+        self.app = app
+        self.limit = limit
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send):
+        if scope["type"] != "http" or scope.get("method") != "POST" or scope.get("path") != "/predict":
+            await self.app(scope, receive, send)
+            return
+        body = bytearray()
+        while True:
+            message = await receive()
+            if message["type"] == "http.disconnect":
+                return
+            chunk = message.get("body", b"")
+            if len(body) + len(chunk) > self.limit:
+                response = JSONResponse(status_code=413, content={"error": {
+                    "code": "payload_too_large", "message": "Prediction body exceeds 16 KB."
+                }})
+                await response(scope, receive, send)
+                return
+            body.extend(chunk)
+            if not message.get("more_body", False):
+                break
+        pending = True
+
+        async def replay():
+            nonlocal pending
+            if pending:
+                pending = False
+                return {"type": "http.request", "body": bytes(body), "more_body": False}
+            return await receive()
+
+        await self.app(scope, replay, send)
+
+
 class PredictionRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     features: dict[str, Any]
@@ -62,7 +101,11 @@ class PredictionResponse(BaseModel):
 def create_app(
     model_path: str | Path = DEFAULT_MODEL_PATH,
     allow_test_only_artifact: bool = False,
+    max_concurrent_predictions: int = 4,
 ) -> FastAPI:
+    if max_concurrent_predictions < 1:
+        raise ValueError("max_concurrent_predictions must be positive.")
+    prediction_slots = BoundedSemaphore(max_concurrent_predictions)
     artifact_path = Path(model_path)
 
     @asynccontextmanager
@@ -84,6 +127,7 @@ def create_app(
         lifespan=lifespan,
     )
 
+    application.add_middleware(PredictionBodyLimit)
     metrics_lock = Lock()
     metrics = {
         "api_requests_total": 0,
@@ -103,6 +147,8 @@ def create_app(
         try:
             response = await call_next(request)
             status_code = response.status_code
+            response.headers["Cache-Control"] = "no-store"
+            response.headers["X-Content-Type-Options"] = "nosniff"
             return response
         finally:
             duration = max(0.0, perf_counter() - started)
@@ -156,7 +202,9 @@ def create_app(
     async def validation_error_handler(request: Request, exc: RequestValidationError):
         # Avoid returning request input values in validation responses.
         issues = [
-            {"location": error.get("loc", []), "message": error.get("msg", "Invalid value."), "type": error.get("type", "value_error")}
+            {"location": [part if part in ("body", "features") or isinstance(part, int) else "field"
+                          for part in error.get("loc", [])],
+             "message": "Invalid value or unexpected field.", "type": error.get("type", "value_error")}
             for error in exc.errors()
         ]
         return JSONResponse(
@@ -192,7 +240,12 @@ def create_app(
         return {"status": "ready" if ready else "not_ready"}
 
     @application.post("/predict", response_model=PredictionResponse)
-    async def prediction(payload: PredictionRequest) -> dict[str, Any]:
+    def prediction(payload: PredictionRequest) -> dict[str, Any]:
+        # A synchronous route runs blocking sklearn work outside the event loop.
+        if not prediction_slots.acquire(blocking=False):
+            raise HTTPException(status_code=503, detail={
+                "code": "busy", "message": "Prediction service is busy. Retry shortly."
+            }, headers={"Retry-After": "1"})
         try:
             result = predict(application.state.artifact, payload.features)
         except ValueError as error:
@@ -201,6 +254,8 @@ def create_app(
                 status_code=422,
                 detail={"code": "invalid_features", "message": str(error)},
             ) from error
+        finally:
+            prediction_slots.release()
         LOGGER.info("Prediction completed", extra={"model": result["model"]})
         return result
 

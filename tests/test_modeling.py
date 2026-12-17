@@ -187,6 +187,15 @@ class FoldFittedPreprocessingTests(unittest.TestCase):
 
 
 class ArtifactAndInferenceTests(unittest.TestCase):
+    def test_calibrated_svm_wraps_fold_fitted_preprocessing(self):
+        X, y = prepare_data(synthetic_frame(), "class_label", synthetic_features())
+        calibrated = make_pipeline(make_models(42)["support_vector_machine"])
+        self.assertIn("feature_schema", calibrated.estimator.named_steps)
+        self.assertIn("preprocessing", calibrated.estimator.named_steps)
+        fitted = calibrated.fit(X, y)
+        self.assertEqual(len(fitted.calibrated_classifiers_), 1)
+        self.assertTrue(np.isfinite(fitted.predict_proba(X)).all())
+
     def test_cross_validation_reports_metrics_and_persists_full_pipeline(self):
         frame = synthetic_frame()
         with tempfile.TemporaryDirectory() as temporary:
@@ -216,7 +225,7 @@ class ArtifactAndInferenceTests(unittest.TestCase):
                 pd.DataFrame([{**{column: np.nan for column in artifact["feature_columns"]}, "age": 21, "sleep_pattern": "unseen synthetic category"}])
             )[0]
             self.assertEqual(result["prediction"], str(direct))
-            self.assertEqual(artifact["feature_columns"], ["age", "sleep_pattern", "free_text", "target_copy"])
+            self.assertEqual(artifact["feature_columns"], ["age", "sleep_pattern"])
 
     def test_bad_artifacts_extra_fields_and_invalid_dimensions_fail_cleanly(self):
         with self.assertRaises(FileNotFoundError):

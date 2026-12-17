@@ -33,10 +33,21 @@ def load_artifact(path: str | Path, allow_test_only: bool = False) -> dict[str, 
         raise ValueError("Refusing to load a test-only model artifact outside an explicit test environment.")
     if label_status not in {"approved", "test_only"}:
         raise ValueError("Model artifact does not have an approved or explicitly test-only label schema.")
-    if not isinstance(artifact["feature_columns"], list) or not artifact["feature_columns"]:
+    columns = artifact["feature_columns"]
+    numeric = artifact["numeric_features"]
+    classes = artifact["classes"]
+    if (not isinstance(columns, list) or not columns or
+            any(not isinstance(column, str) or not column.strip() for column in columns) or
+            len(set(columns)) != len(columns) or not isinstance(numeric, list) or
+            any(not isinstance(column, str) for column in numeric) or not set(numeric).issubset(columns)):
         raise ValueError("Model artifact has an invalid feature schema.")
+    if not isinstance(classes, list) or len(classes) < 2 or len(set(map(str, classes))) != len(classes):
+        raise ValueError("Model artifact has invalid class metadata.")
     if not callable(getattr(artifact["pipeline"], "predict", None)):
         raise ValueError("Model artifact does not contain a prediction pipeline.")
+    fitted_classes = getattr(artifact["pipeline"], "classes_", None)
+    if fitted_classes is None or list(map(str, fitted_classes)) != list(map(str, classes)):
+        raise ValueError("Model artifact class metadata does not match the fitted estimator.")
     return artifact
 
 
@@ -47,7 +58,7 @@ def validate_features(artifact: Mapping[str, Any], features: Mapping[str, Any]) 
     supplied = set(features)
     extra = sorted(supplied - expected)
     if extra:
-        raise ValueError(f"Unexpected feature fields: {extra}")
+        raise ValueError("Unexpected feature fields; use the model feature schema.")
 
     numeric_features = set(artifact["numeric_features"])
     row: dict[str, Any] = {}
@@ -56,8 +67,21 @@ def validate_features(artifact: Mapping[str, Any], features: Mapping[str, Any]) 
         if isinstance(value, (dict, list, tuple)):
             raise ValueError(f"Feature {column!r} must be a scalar value or null.")
         if value is not None and column in numeric_features:
-            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+            try:
+                valid_number = not isinstance(value, bool) and isinstance(value, (int, float)) and math.isfinite(value)
+            except OverflowError:
+                valid_number = False
+            if not valid_number:
                 raise ValueError(f"Feature {column!r} must be a finite number or null.")
+            value = float(value)
+        elif isinstance(value, str) and len(value) > 512:
+            raise ValueError(f"Feature {column!r} must contain no more than 512 characters.")
+        elif isinstance(value, (float, int)) and not isinstance(value, bool):
+            try:
+                if not math.isfinite(value):
+                    raise ValueError(f"Feature {column!r} must be a finite scalar or null.")
+            except OverflowError as exc:
+                raise ValueError(f"Feature {column!r} must be a finite scalar or null.") from exc
         row[column] = value if value is not None else np.nan
     return pd.DataFrame([row], columns=artifact["feature_columns"])
 
@@ -75,7 +99,7 @@ def predict(artifact: Mapping[str, Any], features: Mapping[str, Any]) -> dict[st
     }
     if callable(getattr(pipeline, "predict_proba", None)):
         probabilities = pipeline.predict_proba(frame)[0]
-        classes = pipeline.named_steps["model"].classes_
+        classes = pipeline.classes_
         result["probabilities"] = {
             str(label.item() if hasattr(label, "item") else label): float(probability)
             for label, probability in zip(classes, probabilities, strict=True)
