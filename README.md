@@ -1,6 +1,34 @@
-# Student Survey ML Pipeline (Research Prototype)
+# Student Survey ML — Leakage-Aware Research Engineering
 
-This repository is being rebuilt as a reproducible, leakage-aware classification example. **It does not currently contain a valid mental-health risk model.** The former survey workbook had no explicit, human-validated risk target, so no honest risk-prediction metrics can be reported. The previous training script treated the last free-response question as the target and printed hard-coded paper numbers; those claims have been removed.
+[![Tests](https://github.com/prannoychandola/ai-driven-early-mental-health-risk-detection-in-students-research/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/prannoychandola/ai-driven-early-mental-health-risk-detection-in-students-research/actions/workflows/tests.yml)
+
+A Python research-engineering pipeline for explicit label contracts, leakage-aware model evaluation, model artifact management, validated FastAPI inference, and reproducible synthetic experiments on imbalance, thresholds, calibration and uncertainty.
+
+**Research status:** no human-approved mental-health risk target is available. This repository does not contain a validated clinical screening model, and no real-student accuracy or clinical performance metrics are claimed. Earlier numbers and figures based on an invalid target were removed from the current project.
+
+## Project at a glance
+
+| Layer | Implemented engineering |
+| --- | --- |
+| Data contract | Explicit approved label schema and feature allowlist; identifier and outcome-copy safeguards |
+| Modeling | Stratified CV with fold-fitted preprocessing; baseline comparisons and nested SVM calibration |
+| Inference | FastAPI JSON validation, trusted Joblib bundles, bounded request size/concurrency, aggregate metrics |
+| Release lifecycle | Local SHA-256 artifact checks, atomic activation pointer, version selection and rollback drill |
+| Evaluation lab | Synthetic imbalance, development-only threshold selection, independent conformal partition and stress tests |
+| Validation | pytest, Ruff, locked dependencies and Docker smoke tests through GitHub Actions |
+
+[Labeling guidelines](LABELING_GUIDELINES.md) · [Engineering walkthrough](docs/INTERVIEW_GUIDE.md) · [Synthetic benchmark reports](benchmarks/) · [Automated checks](https://github.com/prannoychandola/ai-driven-early-mental-health-risk-detection-in-students-research/actions)
+
+### Measured synthetic experiments — not real student data
+
+| Study | Result under the documented synthetic protocol |
+| --- | --- |
+| [Imbalance](benchmarks/synthetic-imbalance-seed42.json) | Selected unweighted baseline; held-out AP 0.5748 (one seed) |
+| [Threshold selection](benchmarks/synthetic-threshold-study.json) | Mean recall 0.3708 → 0.6725 and F2 0.4067 → 0.5677; precision fell from 0.7816 to 0.3924 across five new seeds |
+| [Calibration](benchmarks/calibration-robustness/summary.json) | Mean clean holdout log loss 0.2505 → 0.2426; not every metric improved |
+| [Prediction sets](benchmarks/calibration-robustness/summary.json) | Class-conditional synthetic positive-class coverage 85.92% versus marginal 34.42%, with many more two-label sets |
+
+The studies use artificial numeric data and disjoint synthetic validation partitions. They demonstrate evaluation design and trade-offs, not effectiveness on actual students. Detailed protocols and reproduction commands are below.
 
 The survey workbook that was previously tracked here contained sensitive responses and identifying fields. It has been removed from the current repository and rewritten Git history. The `data/` directory is ignored to reduce the risk of accidentally re-adding private survey data. The training and test fixtures use artificial data only.
 
@@ -138,11 +166,11 @@ GitHub Actions also runs the pinned Ruff linter with Python correctness and unde
 - Class weighting and the candidate models are baseline choices that require review once valid labels exist.
 - Model selection on CV scores is optimistic; independent evaluation must be designed before interpreting performance.
 
-## Interview explanation
+## Engineering decisions
 
-**30 seconds:** “I found that the original script leaked preprocessing across folds and did not have a valid target. I replaced it with a pipeline that fits schema checks and preprocessing inside stratified CV, compares common baselines, persists the whole fitted pipeline, and serves predictions through a validated API. I have not claimed mental-health accuracy because the source survey has no approved labels.”
+The current implementation addresses invalid target inference and preprocessing leakage through explicit reviewed labels, fold-fitted schema checks and preprocessing, comparable candidate models, whole-pipeline artifact persistence and a validated API. No mental-health accuracy is claimed because the source survey has no approved labels.
 
-**Key trade-off:** I omitted synthetic augmentation rather than perturbing categorical survey answers or fabricating labels. The next scientific decision is a validated target and consented annotation protocol, not a more complex estimator. See the [interview guide](docs/INTERVIEW_GUIDE.md) for a two-minute walkthrough, architecture, technical trade-offs, and follow-up questions.
+**Key trade-off:** The survey pipeline does not perform synthetic augmentation rather than perturb categorical survey answers or fabricate labels. The next scientific decision is a validated target and consented annotation protocol, not a more complex estimator. See the [interview guide](docs/INTERVIEW_GUIDE.md) for a two-minute walkthrough, architecture, technical trade-offs, and follow-up questions.
 
 ### Small-sample and identifier safeguards
 
@@ -152,7 +180,7 @@ Identifier and outcome-like feature names are checked across spaces, underscores
 
 **Nested calibration:** For calibrated SVM, the inner calibration estimator wraps the entire schema/preprocessing pipeline, so transformations are fitted inside every inner training fold. Newly trained artifacts accept only features retained by the final fitted selector; discarded identifiers, free responses and outcome-like columns are not part of the inference contract. Existing trusted version-1 artifacts remain loadable, but retrain them before relying on the reduced input contract. No real survey metrics have been changed.
 
-### Synthetic numeric imbalance experiment
+## Synthetic numeric imbalance experiment
 
 Install the optional experimental dependencies, then run a reproducible comparison on artificially generated **numeric-only** data:
 
@@ -163,7 +191,7 @@ python -m examples.imbalance_benchmark --output reports/imbalance-synthetic.json
 
 Five strategies (unweighted, class weights, random oversampling, SMOTE and ADASYN) use identical stratified development folds and a fold-fitted scaler. Resampling is applied to training folds only. Mean development average precision selects one model; only that model is evaluated on the untouched stratified holdout. The output records shapes, class counts, fold metrics and requested oversampling counts. A measured seed-42 run is preserved in [benchmarks/synthetic-imbalance-seed42.json](benchmarks/synthetic-imbalance-seed42.json), with library versions. It selected the unweighted baseline (development average precision 0.5742; selected-model holdout average precision 0.5748). Oversampling did not improve this particular selection metric. These results are deliberately separate from student-model metrics. This is not survey evidence or a justification for augmenting the actual mixed-feature mental-health dataset.
 
-### Local model release and rollback drill
+## Local model release and rollback drill
 
 The release registry stores immutable-by-convention versions, checks SHA-256 before loading, validates trusted artifact metadata, and atomically changes a local pointer after validation. For an explicitly synthetic-only demonstration, use the artifacts from `python -m examples.synthetic_demo --output-dir artifacts/synthetic-demo`:
 
@@ -178,7 +206,7 @@ python -m src.releases --root artifacts/releases status
 
 Set `MODEL_RELEASE_DIR=artifacts/releases` and, only for synthetic testing, `ALLOW_TEST_ONLY_ARTIFACT=true` when starting the API. Restart the service after activation or rollback; `/health` identifies the actual loaded release. The integration tests check activation, rollback, API startup and rejection of a corrupted candidate without changing the pointer. Use a single release operator and trusted local artifacts. This is a local rollout/rollback drill, not distributed deployment, cryptographic signing, automated canary routing or a production medical service.
 
-### Recall-focused synthetic operating-point benchmark
+## Recall-focused synthetic operating-point benchmark
 
 ```bash
 python -m pip install -r requirements-dev.txt -r requirements-experiments.txt
@@ -200,7 +228,7 @@ The [recorded benchmark](benchmarks/synthetic-threshold-study.json) includes per
 
 Expanded model selection improved mean AP descriptively, but not on every seed. Threshold tuning improved mean recall by 30.17 percentage points and F2 by 16.10 points versus the original strategy, at the cost of substantially lower precision; F1 did not improve. AP and ROC-AUC do not change merely by changing a threshold. The report includes dispersion and per-seed conditional confidence intervals; it is **not** evidence of clinical effectiveness, a validated screening threshold, or a guarantee of improvement on actual student data. A real model still requires consented data, explicit validated labels, independent external validation, and domain-approved decision criteria.
 
-### Synthetic calibration, prediction sets and robustness audit
+## Synthetic calibration, prediction sets and robustness audit
 
 ```bash
 python -m examples.calibration_robustness --output-dir reports/calibration-robustness
